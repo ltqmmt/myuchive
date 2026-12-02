@@ -956,7 +956,6 @@ function ShowHeader({
   show,
   seasons,
   onSeason,
-  store,
   picked,
   onPick,
   onReset,
@@ -968,7 +967,6 @@ function ShowHeader({
   show: Show
   seasons: Season[]
   onSeason: (seasonId: string) => void
-  store: StoreState
   picked: string[]
   onPick: (key: string) => void
   onReset: () => void
@@ -981,8 +979,6 @@ function ShowHeader({
   const [castOpen, setCastOpen] = useState(false)
   const top = [...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]
   const topNumber = top && show.numbers.find((n) => n.id === top.numberId)
-  const draft = draftOf(store, show.id)
-  const hasDraft = draftHasText(draft)
 
   return (
     <Card>
@@ -1108,12 +1104,15 @@ function ShowHeader({
         {wishCount > 0 && (
           <p className="text-muted-foreground">기대 넘버 {wishCount}개를 담았어요. 기록할 때 다시 보여드려요.</p>
         )}
-        <Button className="w-full" onClick={onWrite}>
-          <PenLine data-icon="inline-start" strokeWidth={2} aria-hidden />
-          {hasDraft
-            ? `이어서 기록하기 (${filledNumbers(show, store)}/${show.numbers.length})`
-            : "이 공연 기록하기"}
-        </Button>
+        {/* 문구는 상태와 관계없이 하나로 두고, 눌림 효과(축소·물결) 없는 평범한 버튼으로 둔다. */}
+        <button
+          type="button"
+          onClick={onWrite}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-medium text-primary-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <PenLine className="size-4" strokeWidth={2} aria-hidden />
+          관극일기 작성하기
+        </button>
       </CardFooter>
     </Card>
   )
@@ -1390,7 +1389,6 @@ function ShowDetailScreen({
           setSeasonId(id)
           setPicked([])
         }}
-        store={store}
         picked={picked}
         onPick={(key) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key])}
         onReset={() => setPicked([])}

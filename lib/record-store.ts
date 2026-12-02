@@ -3,12 +3,13 @@
 import { useSyncExternalStore } from "react"
 
 import { findPerformance, pairLabel } from "@/lib/schedule"
-import { getShow, seedRecords, shows, TODAY, type RecordEntry, type ShowRecord } from "@/lib/show-data"
+import { getShow, seedRecords, shows, TODAY, type RecordEntry, type ShowRecord, type Tone } from "@/lib/show-data"
 
 export type CustomEntry = {
   id: string
   numberId: string
   text: string
+  tone?: Tone
 }
 
 export type Draft = {
@@ -244,7 +245,7 @@ export function saveDraft(showId: string, clueFor: (numberId: string) => RecordE
     .map((n) => ({ numberId: n.id, text: (draft.texts[n.id] ?? "").trim(), clue: clueFor(n.id) }))
     .filter((entry) => entry.text.length > 0)
   const own: RecordEntry[] = draft.custom
-    .map((e) => ({ numberId: e.numberId, text: e.text.trim(), clue: "own" as const }))
+    .map((e) => ({ numberId: e.numberId, text: e.text.trim(), clue: "own" as const, tone: e.tone }))
     .filter((entry) => entry.text.length > 0)
   entries.push(...own)
   const startedAt = draft.startedAt ?? Date.now()

@@ -13,6 +13,9 @@ export type MusicalNumber = {
   scene: string
 }
 
+/** 호(좋았음) / 불호(아쉬웠음) */
+export type Tone = "like" | "dislike"
+
 export type AudienceReview = {
   id: string
   numberId: string
@@ -22,6 +25,7 @@ export type AudienceReview = {
   body: string
   /** 후기 출처. "x"면 X(트위터)에서 가져온 글로 작게 표시한다. 없으면 이 앱에 쓴 후기. */
   source?: "x"
+  tone?: Tone
   /** 다른 관객들이 누른 좋아요·북마크 수 (예시 값) */
   likes: number
   bookmarks: number
@@ -55,6 +59,7 @@ export type RecordEntry = {
   text: string
   /** 작성할 때 보였던 단서. own은 직접 작성하기로 추가한 감상 */
   clue: "bookmark" | "own"
+  tone?: Tone
 }
 
 export type ShowRecord = {
@@ -600,7 +605,9 @@ function build(seed: ShowSeed): Show {
   const reviews = [...seed.reviews, ...extra].map((r) => {
     const h = hash(r.id)
     const likes = 4 + (h % 236)
-    return { ...r, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
+    // 호/불호도 예시 값. 대략 다섯 개 중 하나를 불호로 둔다.
+    const tone: Tone = r.tone ?? ((h >>> 16) % 5 === 0 ? "dislike" : "like")
+    return { ...r, tone, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
   })
   return { ...seed, reviews }
 }

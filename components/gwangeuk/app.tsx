@@ -89,6 +89,7 @@ import {
   type AudienceReview,
   type Show,
   type ShowRecord,
+  type Tone,
 } from "@/lib/show-data"
 
 type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string; fromHome?: boolean }
@@ -1122,13 +1123,24 @@ function threadOf(show: Show, review: AudienceReview) {
 }
 
 /** 1막/2막 넘버를 점으로 보여주는 하이라이트 지도. 후기가 많을수록 크게 보인다. */
+/** 불호 표시색 (옅은 빨강) */
+const DISLIKE_COLOR = "oklch(0.75 0.13 22)"
+
 function NumberMap({ show, wishes }: { show: Show; wishes: string[] }) {
   const counts = new Map<string, number>()
-  show.reviews.forEach((r) => counts.set(r.numberId, (counts.get(r.numberId) ?? 0) + 1))
+  const dislikes = new Map<string, number>()
+  show.reviews.forEach((r) => {
+    counts.set(r.numberId, (counts.get(r.numberId) ?? 0) + 1)
+    if (r.tone === "dislike") dislikes.set(r.numberId, (dislikes.get(r.numberId) ?? 0) + 1)
+  })
   const max = Math.max(1, ...counts.values())
   return (
     <div className="flex flex-col gap-2 px-1">
       <p className="text-xs text-muted-foreground">점이 클수록 사람들이 많이 이야기한 장면이에요.</p>
+      <p className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
+        <span className="flex items-center gap-1"><span className="size-2.5 rounded-full bg-primary" />호</span>
+        <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: DISLIKE_COLOR }} />불호</span>
+      </p>
       <div className="flex flex-wrap items-end gap-x-2 gap-y-3" role="list">
         {groupByAct(show.numbers).map(({ act, numbers }) => (
           <div key={act ?? "all"} className="flex flex-wrap items-end gap-1" role="listitem">
@@ -1136,15 +1148,21 @@ function NumberMap({ show, wishes }: { show: Show; wishes: string[] }) {
             {numbers.map((n) => {
               const c = counts.get(n.id) ?? 0
               const size = 12 + Math.round((c / max) * 18)
+              // 호가 많을수록 파랑, 불호가 많을수록 옅은 빨강으로 섞는다.
+              const likePct = c ? Math.round(((c - (dislikes.get(n.id) ?? 0)) / c) * 100) : 100
               return (
                 <button
                   key={n.id}
                   type="button"
                   disabled={c === 0}
-                  aria-label={`${numberName(n)}, 후기 ${c}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
+                  aria-label={`${numberName(n)}, 후기 ${c}개, 불호 ${dislikes.get(n.id) ?? 0}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
                   onClick={() => scrollToId(`explore-${n.id}`)}
-                  style={{ width: size, height: size }}
-                  className={`rounded-full bg-primary transition-opacity disabled:opacity-20 ${
+                  style={{
+                    width: size,
+                    height: size,
+                    background: `color-mix(in oklab, var(--primary) ${likePct}%, ${DISLIKE_COLOR})`,
+                  }}
+                  className={`rounded-full transition-opacity disabled:opacity-20 ${
                     wishes.includes(n.id) ? "ring-2 ring-offset-2 ring-primary" : "opacity-60 hover:opacity-100"
                   }`}
                 />
@@ -1442,6 +1460,31 @@ function DateBlock({ show, performance }: { show: Show; performance?: Performanc
   )
 }
 
+/** 호/불호 토글. 같은 쪽을 다시 누르면 선택이 풀린다. */
+function ToneToggle({ value, label, onChange }: { value?: Tone; label: string; onChange: (tone: Tone | undefined) => void }) {
+  const base = "flex h-9 flex-1 items-center justify-center rounded-full border text-sm font-semibold transition-colors active:scale-[0.98]"
+  return (
+    <div role="group" aria-label={`${label} 호불호`} className="flex gap-2">
+      <button
+        type="button"
+        aria-pressed={value === "like"}
+        onClick={() => onChange(value === "like" ? undefined : "like")}
+        className={`${base} ${value === "like" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground"}`}
+      >
+        호
+      </button>
+      <button
+        type="button"
+        aria-pressed={value === "dislike"}
+        onClick={() => onChange(value === "dislike" ? undefined : "dislike")}
+        className={`${base} ${value === "dislike" ? "border-red-200 bg-red-100 text-red-600" : "border-border text-muted-foreground"}`}
+      >
+        불호
+      </button>
+    </div>
+  )
+}
+
 type WriteTab = "clues" | "all"
 type WriteApi = { openNumber: (numberId: string) => void }
 /** 아직 저장되지 않은 첫 감상 칸 */
@@ -1581,6 +1624,13 @@ function WriteScreen({
                   ))}
                 </SelectContent>
               </Select>}
+              <ToneToggle
+                value={entry.tone}
+                label={`내 감상 ${index + 1}`}
+                onChange={(tone) =>
+                  updateCustomEntry(show.id, entry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : entry.id, { tone })
+                }
+              />
               <Textarea
                 aria-label={`내 감상 ${index + 1}`}
                 autoFocus={entry.id === focusId}

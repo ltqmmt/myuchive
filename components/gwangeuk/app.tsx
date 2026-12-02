@@ -2,7 +2,7 @@
 
 import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { signOut, useAuthUser } from "@/components/gwangeuk/auth"
 import { ClueField, type Clue } from "@/components/gwangeuk/clue-field"
@@ -147,6 +147,28 @@ export function GwangeukApp() {
   const [toast, setToast] = useState("")
   const myTaste = useMyTaste(store)
   const writeApi = useRef<WriteApi | null>(null)
+  const scrollAnchor = useRef<HTMLDivElement>(null)
+  // 탭 화면들은 앱 셸의 스크롤 영역 하나를 함께 쓴다. 화면(탭, 공연 상세)마다 위치를 따로 기억해
+  // 탭을 오가거나 공연 상세에서 목록으로 돌아오면 보던 자리로, 공연 상세는 늘 맨 위에서 시작한다.
+  const screenKey = tab === "explore" && exploreShowId ? `show:${exploreShowId}` : tab
+  const hasSub = stack.length > 0
+  const scrollMemory = useRef(new Map<string, number>())
+  const currentScreen = useRef(screenKey)
+  useLayoutEffect(() => {
+    currentScreen.current = screenKey
+    const box = scrollBoxOf(scrollAnchor.current)
+    if (!box) return
+    const saved = screenKey.startsWith("show:") ? 0 : (scrollMemory.current.get(screenKey) ?? 0)
+    box.scrollTo({ top: saved, behavior: "instant" })
+  }, [screenKey, hasSub])
+  useEffect(() => {
+    const box = scrollBoxOf(scrollAnchor.current)
+    if (!box) return
+    // 후기 상세가 떠서 숨겨진 동안 생기는 스크롤 값은 기록하지 않는다.
+    const onScroll = () => box.clientHeight > 0 && scrollMemory.current.set(currentScreen.current, box.scrollTop)
+    box.addEventListener("scroll", onScroll, { passive: true })
+    return () => box.removeEventListener("scroll", onScroll)
+  }, [view.name])
   useEffect(() => {
     const onPop = () => setStack((st) => st.slice(0, -1))
     window.addEventListener("popstate", onPop)
@@ -246,6 +268,7 @@ export function GwangeukApp() {
         ],
       }}
     >
+      <div ref={scrollAnchor} hidden />
       {tab === "explore" &&
         (exploreShow ? (
           <ShowDetailScreen
@@ -255,7 +278,11 @@ export function GwangeukApp() {
             onWrite={() => openWrite(exploreShow.id)}
           />
         ) : (
-          <ShowListScreen store={store} onOpen={setExploreShowId} />
+          <ShowListScreen
+            store={store}
+            onOpen={setExploreShowId}
+            onRequestShow={() => setToast("공연 추가 요청은 곧 열려요")}
+          />
         ))}
       {tab === "records" && (
         <RecordsScreen
@@ -481,29 +508,40 @@ function TasteProfile() {
 
 /* ───────────── 탐색: 공연 목록 ───────────── */
 
-function ShowListScreen({ store, onOpen }: { store: StoreState; onOpen: (showId: string) => void }) {
+function ShowListScreen({
+  store,
+  onOpen,
+  onRequestShow,
+}: {
+  store: StoreState
+  onOpen: (showId: string) => void
+  /** 목록에 없는 공연 추가 요청. 요청 화면은 아직 없다 */
+  onRequestShow: () => void
+}) {
   const my = useContext(TasteCtx)
   // 첫 화면에서 바로 저장할 수 있게, 다른 관객이 많이 저장한 후기를 올려 둔다.
+  // 화면의 1/3 정도만 차지하도록 가로로 넘기는 캐러셀로 보여 주고, 나머지는 공연 목록에 쓴다.
   const hot = shows
     .flatMap((sh) => sh.reviews.map((review) => ({ show: sh, review })))
     .sort((a, b) => b.review.bookmarks - a.review.bookmarks)
-    .slice(0, 3)
+    .slice(0, 8)
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       <MobileScreenHeading>탐색</MobileScreenHeading>
-      <section aria-labelledby="hot-title" className="flex flex-col px-1">
-        <h2 id="hot-title" className="text-xl font-bold">
+      <section aria-labelledby="hot-title" className="flex flex-col gap-3">
+        <h2 id="hot-title" className="px-1 text-xl font-bold">
           다른 관객이 많이 저장한 순간
         </h2>
-        <p className="text-muted-foreground">보고 싶은 장면은 북마크해 두고, 공연 보기 직전에 다시 확인하세요.</p>
-        {hot.map(({ show, review }) => (
-          <div key={review.id}>
-            <p className="mt-3 text-sm font-semibold text-muted-foreground">
-              {show.title} · {numberLabel(show, review.numberId)}
-            </p>
-            <ReviewCard review={review} show={show} store={store} />
-          </div>
-        ))}
+        <ul
+          className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] max-[340px]:-mx-3.5 max-[340px]:scroll-px-3.5 max-[340px]:px-3.5 [&::-webkit-scrollbar]:hidden"
+          aria-label="많이 저장한 후기, 옆으로 넘겨 보세요"
+        >
+          {hot.map(({ show, review }) => (
+            <li key={review.id} className="w-[82%] max-w-80 shrink-0 snap-start">
+              <HotReviewSlide review={review} show={show} store={store} />
+            </li>
+          ))}
+        </ul>
       </section>
       <h2 className="px-1 text-xl font-bold">공연 둘러보기</h2>
       <ul className="flex flex-col gap-3">
@@ -545,7 +583,48 @@ function ShowListScreen({ store, onOpen }: { store: StoreState; onOpen: (showId:
           )
         })}
       </ul>
+      <Button variant="secondary" size="md" className="w-full" onClick={onRequestShow}>
+        <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
+        원하는 공연이 없나요?
+      </Button>
     </div>
+  )
+}
+
+/** 탐색 첫 화면 캐러셀의 후기 한 장. 본문은 세 줄까지만 보이고, 누르면 후기 페이지로 간다. */
+function HotReviewSlide({ review, show, store }: { review: AudienceReview; show: Show; store: StoreState }) {
+  const nav = useContext(NavCtx)
+  const { bookmarked, bookmarks } = reviewCounts(review, store)
+  return (
+    <article className="relative flex h-full flex-col gap-2 rounded-2xl bg-muted p-4">
+      <p className="truncate text-sm font-semibold text-muted-foreground">
+        {show.title} · {numberLabel(show, review.numberId)}
+      </p>
+      <button
+        type="button"
+        onClick={() => nav.openReview(show.id, review.id)}
+        aria-label={`${review.author}님의 후기 전문 보기`}
+        className="line-clamp-3 text-left leading-relaxed after:absolute after:inset-0 after:rounded-[inherit] after:content-['']"
+      >
+        {review.body}
+      </button>
+      <div className="mt-auto flex items-center justify-between">
+        <span className="truncate text-sm text-muted-foreground">{review.author}</span>
+        <button
+          type="button"
+          aria-pressed={bookmarked}
+          aria-label={bookmarked ? `${review.author}님의 후기 북마크 해제` : `${review.author}님의 후기 북마크`}
+          onClick={() => {
+            toggleBookmark(review.id)
+            if (!bookmarked) nav.onSaved()
+          }}
+          className={`relative z-10 -mr-2 flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums active:scale-95 ${bookmarked ? "text-primary" : "text-muted-foreground"}`}
+        >
+          <Bookmark className="size-[18px]" strokeWidth={2} fill={bookmarked ? "currentColor" : "none"} aria-hidden />
+          {bookmarks.toLocaleString("ko-KR")}
+        </button>
+      </div>
+    </article>
   )
 }
 
@@ -846,18 +925,6 @@ function scrollBoxOf(el: HTMLElement | null) {
   return box
 }
 
-/**
- * 탭 화면들은 같은 앱 셸의 스크롤 영역을 함께 쓴다. 그래서 목록을 내려 둔 채 공연에 들어가면
- * 이전 스크롤 위치가 그대로 남아 중간부터 보인다. 화면이 처음 그려질 때 맨 위로 올린다.
- */
-function useScrollTopOnMount<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  useEffect(() => {
-    scrollBoxOf(ref.current)?.scrollTo({ top: 0, behavior: "instant" })
-  }, [])
-  return ref
-}
-
 function scrollToId(id: string, opts: { center?: boolean; instant?: boolean } = {}) {
   const el = document.getElementById(id)
   if (!el) return
@@ -1030,7 +1097,6 @@ function ShowDetailScreen({
   onWrite: () => void
 }) {
   const nav = useContext(NavCtx)
-  const topRef = useScrollTopOnMount<HTMLDivElement>()
   const [sort, setSort] = useState<SortKey>("number")
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
@@ -1046,7 +1112,7 @@ function ShowDetailScreen({
   const numbers = picked.length > 0 ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
 
   return (
-    <div ref={topRef} className="flex flex-col gap-6 pt-2 pb-6 break-keep">
+    <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
         store={store}

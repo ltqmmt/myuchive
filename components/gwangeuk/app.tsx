@@ -1231,59 +1231,120 @@ const DISLIKE_COLOR = "oklch(0.75 0.13 22)"
 /** 정보 표시색 (회색) */
 const INFO_COLOR = "oklch(0.78 0 0)"
 
-/** 넘버별 후기 수를 호·정보·불호로 쌓은 막대 그래프. 막대를 누르면 그 넘버 후기로 간다. */
-function NumberBars({ show, wishes }: { show: Show; wishes: string[] }) {
-  const tally = new Map<string, { like: number; info: number; dislike: number }>()
-  show.numbers.forEach((n) => tally.set(n.id, { like: 0, info: 0, dislike: 0 }))
+type ToneTally = { like: number; info: number; dislike: number }
+
+/** 점들을 매끄럽게 잇는 경로. 각 점을 제어점으로, 점 사이 가운데를 지나는 2차 곡선이라
+    같은 x 위의 두 곡선은 위아래 순서가 바뀌지 않는다(쌓은 영역이 서로 겹치지 않음). */
+function smoothPath(pts: [number, number][]) {
+  const mid = (a: [number, number], b: [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  let d = `M${pts[0][0]},${pts[0][1]}`
+  if (pts.length < 3) return d + pts.slice(1).map((p) => `L${p[0]},${p[1]}`).join("")
+  const m0 = mid(pts[0], pts[1])
+  d += `L${m0[0]},${m0[1]}`
+  for (let k = 1; k < pts.length - 1; k++) {
+    const m = mid(pts[k], pts[k + 1])
+    d += `Q${pts[k][0]},${pts[k][1]} ${m[0]},${m[1]}`
+  }
+  const last = pts[pts.length - 1]
+  return d + `L${last[0]},${last[1]}`
+}
+
+/**
+ * 넘버 순서대로 후기 수를 호·정보·불호로 쌓아 하나의 흐름(곡선 영역)으로 그린다.
+ * 공연이 처음부터 끝까지 이어지는 느낌을 주려고 막대 대신 이어진 곡선을 쓰고, 막은 점선으로만 나눈다.
+ * 넘버마다 투명한 칸이 겹쳐 있어 누르면 그 넘버 후기로 간다.
+ */
+function NumberFlow({ show, wishes }: { show: Show; wishes: string[] }) {
+  const numbers = show.numbers
+  const tally = new Map<string, ToneTally>()
+  numbers.forEach((n) => tally.set(n.id, { like: 0, info: 0, dislike: 0 }))
   show.reviews.forEach((r) => {
     const t = tally.get(r.numberId)
     if (t) t[r.tone ?? "info"] += 1
   })
-  const total = (id: string) => {
-    const t = tally.get(id)!
+  const W = numbers.length * 10
+  const H = 100
+  const max = Math.max(1, ...numbers.map((n) => {
+    const t = tally.get(n.id)!
     return t.like + t.info + t.dislike
-  }
-  const max = Math.max(1, ...show.numbers.map((n) => total(n.id)))
-  const segs = [
-    { key: "dislike" as const, color: DISLIKE_COLOR },
-    { key: "info" as const, color: INFO_COLOR },
-    { key: "like" as const, color: "var(--primary)" },
+  }))
+  const y = (v: number) => H - (v / max) * (H - 6)
+  // 양 끝은 바닥에서 시작하고 끝나게 해 흐름처럼 보이게 한다.
+  const xs = [0, ...numbers.map((_, i) => i * 10 + 5), W]
+  const stack = (keys: (keyof ToneTally)[]) =>
+    [0, ...numbers.map((n) => keys.reduce((sum, k) => sum + tally.get(n.id)![k], 0)), 0]
+  const layers = [
+    { lower: stack([]), upper: stack(["like"]), color: "var(--primary)" },
+    { lower: stack(["like"]), upper: stack(["like", "info"]), color: INFO_COLOR },
+    { lower: stack(["like", "info"]), upper: stack(["like", "info", "dislike"]), color: DISLIKE_COLOR },
   ]
+  const area = (lower: number[], upper: number[]) => {
+    const top = smoothPath(xs.map((x, i) => [x, y(upper[i])]))
+    const bottom = smoothPath(xs.map((x, i) => [x, y(lower[i])]).reverse() as [number, number][])
+    return `${top}L${W},${y(lower[lower.length - 1])}${bottom.replace(/^M/, "L")}Z`
+  }
+  const acts = groupByAct(numbers)
+  const actSpans = acts.map(({ act, numbers: ns }, i) => ({
+    act,
+    start: acts.slice(0, i).reduce((sum, g) => sum + g.numbers.length, 0),
+    count: ns.length,
+  }))
   return (
     <div className="flex flex-col gap-2 px-1">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">막대가 길수록 사람들이 많이 이야기한 장면이에요.</p>
+        <p className="text-xs text-muted-foreground">높을수록 사람들이 많이 이야기한 장면이에요.</p>
         <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground" aria-hidden>
           <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-primary" />호</span>
           <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: INFO_COLOR }} />정보</span>
           <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: DISLIKE_COLOR }} />불호</span>
         </p>
       </div>
-      <div className="flex items-end gap-3" role="list" aria-label="넘버별 후기 수">
-        {groupByAct(show.numbers).map(({ act, numbers }) => (
-          <div key={act ?? "all"} className="flex min-w-0 flex-1 flex-col gap-1" role="listitem" style={{ flexGrow: numbers.length }}>
-            <div className="flex h-24 items-end gap-[3px]">
-              {numbers.map((n) => {
-                const t = tally.get(n.id)!
-                const c = total(n.id)
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    disabled={c === 0}
-                    aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${t.like}개, 정보 ${t.info}개, 불호 ${t.dislike}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
-                    onClick={() => scrollToId(`explore-${n.id}`)}
-                    className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[3px] ${wishes.includes(n.id) ? "outline-2 outline-offset-1 outline-primary" : ""}`}
-                    style={{ height: c ? `${Math.max(6, (c / max) * 100)}%` : 2, background: c ? undefined : "var(--muted)" }}
-                  >
-                    {segs.map(({ key, color }) =>
-                      t[key] ? <span key={key} className="block w-full" style={{ flexGrow: t[key], background: color }} /> : null,
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-            {act && <span className="border-t border-border pt-1 text-xs text-muted-foreground">{act}막</span>}
+      <div className="relative h-28">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
+          {layers.map((l, i) => (
+            <path key={i} d={area(l.lower, l.upper)} fill={l.color} />
+          ))}
+          {actSpans.slice(1).map((a) => (
+            <line
+              key={a.start}
+              x1={a.start * 10}
+              x2={a.start * 10}
+              y1={0}
+              y2={H}
+              stroke="var(--background)"
+              strokeWidth={1.5}
+              strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+        <div className="absolute inset-0 flex" role="list" aria-label="넘버별 후기 수">
+          {numbers.map((n) => {
+            const t = tally.get(n.id)!
+            const c = t.like + t.info + t.dislike
+            return (
+              <button
+                key={n.id}
+                type="button"
+                role="listitem"
+                disabled={c === 0}
+                aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${t.like}개, 정보 ${t.info}개, 불호 ${t.dislike}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
+                onClick={() => scrollToId(`explore-${n.id}`)}
+                className="h-full flex-1 active:bg-foreground/5"
+              />
+            )
+          })}
+        </div>
+      </div>
+      <div className="flex border-t border-border pt-1">
+        {actSpans.map((a) => (
+          <div key={a.start} className="relative flex" style={{ flexGrow: a.count, flexBasis: 0 }}>
+            {a.act && <span className="absolute left-0 text-xs text-muted-foreground">{a.act}막</span>}
+            {numbers.slice(a.start, a.start + a.count).map((n) => (
+              <span key={n.id} className="flex h-4 flex-1 items-end justify-center">
+                {wishes.includes(n.id) && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
+              </span>
+            ))}
           </div>
         ))}
       </div>
@@ -1559,7 +1620,7 @@ function ShowDetailScreen({
       {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
       <div className="flex flex-col gap-4">
         <ReviewPoint show={view} />
-        {!isPlay && <NumberBars show={view} wishes={wishes} />}
+        {!isPlay && <NumberFlow show={view} wishes={wishes} />}
       </div>
 
       <SimilarReviewers store={store} showId={show.id} title="나와 비슷하게 보는 관객" />

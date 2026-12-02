@@ -769,6 +769,7 @@ function ShowListScreen({
         <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
         원하는 공연이 없나요?
       </Button>
+      <SimilarReviewers store={store} title="나와 비슷하게 보는 관객" />
     </div>
   )
 }
@@ -1254,7 +1255,17 @@ function smoothPath(pts: [number, number][]) {
  * 공연이 처음부터 끝까지 이어지는 느낌을 주려고 막대 대신 이어진 곡선을 쓰고, 막은 점선으로만 나눈다.
  * 넘버마다 투명한 칸이 겹쳐 있어 누르면 그 넘버 후기로 간다.
  */
-function NumberFlow({ show, wishes }: { show: Show; wishes: string[] }) {
+function NumberFlow({
+  show,
+  wishes,
+  selected,
+  onSelect,
+}: {
+  show: Show
+  wishes: string[]
+  selected?: string | null
+  onSelect: (numberId: string) => void
+}) {
   const numbers = show.numbers
   const tally = new Map<string, ToneTally>()
   numbers.forEach((n) => tally.set(n.id, { like: 0, info: 0, dislike: 0 }))
@@ -1318,7 +1329,7 @@ function NumberFlow({ show, wishes }: { show: Show; wishes: string[] }) {
             />
           ))}
         </svg>
-        <div className="absolute inset-0 flex" role="list" aria-label="넘버별 후기 수">
+        <div className="absolute inset-0 flex" role="group" aria-label="넘버별 후기 수">
           {numbers.map((n) => {
             const t = tally.get(n.id)!
             const c = t.like + t.info + t.dislike
@@ -1326,11 +1337,11 @@ function NumberFlow({ show, wishes }: { show: Show; wishes: string[] }) {
               <button
                 key={n.id}
                 type="button"
-                role="listitem"
                 disabled={c === 0}
                 aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${t.like}개, 정보 ${t.info}개, 불호 ${t.dislike}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
-                onClick={() => scrollToId(`explore-${n.id}`)}
-                className="h-full flex-1 active:bg-foreground/5"
+                aria-pressed={selected === n.id}
+                onClick={() => onSelect(n.id)}
+                className={`h-full flex-1 active:bg-foreground/5 ${selected === n.id ? "bg-foreground/10" : ""}`}
               />
             )
           })}
@@ -1342,7 +1353,13 @@ function NumberFlow({ show, wishes }: { show: Show; wishes: string[] }) {
             {a.act && <span className="absolute left-0 text-xs text-muted-foreground">{a.act}막</span>}
             {numbers.slice(a.start, a.start + a.count).map((n) => (
               <span key={n.id} className="flex h-4 flex-1 items-end justify-center">
-                {wishes.includes(n.id) && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
+                {selected === n.id ? (
+                  <span className="text-[10px] leading-none font-semibold text-foreground" aria-hidden>
+                    ▲
+                  </span>
+                ) : (
+                  wishes.includes(n.id) && <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+                )}
               </span>
             ))}
           </div>
@@ -1457,6 +1474,7 @@ function FlatReviews({
 }
 
 function NumberReviews({
+  selected,
   focusReviewId,
   number,
   show,
@@ -1465,6 +1483,7 @@ function NumberReviews({
   wished,
   onWish,
 }: {
+  selected?: boolean
   focusReviewId?: string | null
   number: Show["numbers"][number]
   show: Show
@@ -1485,7 +1504,11 @@ function NumberReviews({
   const visible = (focused ? [focused, ...list.filter((r) => r !== focused)] : list).slice(0, REVIEW_PREVIEW)
   const more = list.length - REVIEW_PREVIEW
   return (
-    <section aria-labelledby={`explore-${number.id}`} className="flex flex-col gap-3">
+    <section
+      id={`numsec-${number.id}`}
+      aria-labelledby={`explore-${number.id}`}
+      className={`flex flex-col gap-3 rounded-xl transition-colors ${selected ? "bg-primary/5 outline-8 outline-primary/5" : ""}`}
+    >
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1569,6 +1592,26 @@ function ShowDetailScreen({
     return () => window.clearTimeout(t)
   }, [focusReviewId])
   const show = withSeason(baseShow, seasonId)
+  const stickyRef = useRef<HTMLDivElement>(null)
+  const [selectedNumberId, setSelectedNumberId] = useState<string | null>(null)
+  const selectedNumber = show.numbers.find((n) => n.id === selectedNumberId)
+  // 그래프에서 넘버를 누르면 넘버순·전체 막으로 바꾸고, 그 넘버 후기가 고정된 머리 바로 아래 오도록 스크롤한다.
+  // 목록을 그 넘버만으로 자르지 않아서 앞뒤 넘버 후기도 위아래로 그대로 넘겨 볼 수 있다.
+  const jumpToNumber = (numberId: string) => {
+    setSort("number")
+    setActTab("all")
+    setSelectedNumberId(numberId)
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`numsec-${numberId}`)
+        const sticky = stickyRef.current
+        const box = scrollBoxOf(el)
+        if (!el || !sticky || !box) return
+        const stuckBottom = box.getBoundingClientRect().top + parseFloat(getComputedStyle(sticky).top) + sticky.offsetHeight
+        box.scrollBy({ top: el.getBoundingClientRect().top - stuckBottom - 12, behavior: "smooth" })
+      }),
+    )
+  }
   const isPlay = show.kind === "연극"
   const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
   const [picked, setPicked] = useState<string[]>([])
@@ -1620,12 +1663,14 @@ function ShowDetailScreen({
       {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
       <div className="flex flex-col gap-4">
         <ReviewPoint show={view} />
-        {!isPlay && <NumberFlow show={view} wishes={wishes} />}
+        {!isPlay && <NumberFlow show={view} wishes={wishes} selected={selectedNumberId} onSelect={jumpToNumber} />}
       </div>
 
-      <SimilarReviewers store={store} showId={show.id} title="나와 비슷하게 보는 관객" />
-
-      <div className="flex flex-col gap-3 px-1">
+      {/* '관객 후기' 머리는 스크롤해도 위에 붙어 있고, 그래프에서 고른 넘버를 함께 보여 준다. */}
+      <div
+        ref={stickyRef}
+        className="sticky top-[var(--toolbar-space)] z-20 -mx-5 flex flex-col gap-3 bg-background px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
+      >
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold">관객 후기</h2>
           <Button variant="ghost" size="sm" aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)}>
@@ -1646,6 +1691,20 @@ function ShowDetailScreen({
           <ToggleGroupItem value="bookmarks">북마크순</ToggleGroupItem>
           <ToggleGroupItem value="recent">최신순</ToggleGroupItem>
         </ToggleGroup>
+        {selectedNumber && sort === "number" && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">그래프에서 고른 넘버</span>
+            <button
+              type="button"
+              onClick={() => setSelectedNumberId(null)}
+              aria-label={`${numberName(selectedNumber)} 선택 해제`}
+              className="flex h-7 min-w-0 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
+            >
+              <span className="truncate">{numberName(selectedNumber)}</span>
+              <X className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
 
       {sort === "number" ? (
@@ -1655,6 +1714,7 @@ function ShowDetailScreen({
             {numbers.map((number) => (
               <NumberReviews
                 key={number.id}
+                selected={selectedNumberId === number.id}
                 focusReviewId={focusReviewId}
                 number={number}
                 show={view}

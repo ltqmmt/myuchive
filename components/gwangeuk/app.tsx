@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -1684,7 +1684,7 @@ function ShowDetailScreen({
       )}
 
       {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
-      <div className="flex flex-col gap-4">
+      <div id="review-flow" className="flex flex-col gap-4">
         <ReviewPoint show={view} />
         {!isPlay && <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />}
       </div>
@@ -1716,9 +1716,21 @@ function ShowDetailScreen({
         </ToggleGroup>
         {sort === "number" && !isPlay && (
           // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 높이를 늘 잡아 둬서 머리 높이가 바뀌지 않는다.
-          <p className="h-6 truncate text-base font-semibold" aria-live="polite">
-            {currentNumber ? numberName(currentNumber) : ""}
-          </p>
+          <div className="flex h-6 items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
+              {currentNumber ? numberName(currentNumber) : ""}
+            </p>
+            {currentNumber && (
+              <button
+                type="button"
+                onClick={() => document.getElementById("review-flow")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary active:opacity-70"
+              >
+                <ChevronUp className="size-4" strokeWidth={2} aria-hidden />
+                그래프로
+              </button>
+            )}
+          </div>
         )}
       </div>
 

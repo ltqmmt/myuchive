@@ -13,8 +13,8 @@ export type MusicalNumber = {
   scene: string
 }
 
-/** 호(좋았음) / 불호(아쉬웠음) */
-export type Tone = "like" | "dislike"
+/** 정보(호불호 없는 사실 기록) / 호(좋았음) / 불호(아쉬웠음) */
+export type Tone = "info" | "like" | "dislike"
 
 export type AudienceReview = {
   id: string
@@ -669,8 +669,9 @@ function build(seed: ShowSeed): Show {
   const reviews = [...seed.reviews, ...extra].map((r) => {
     const h = hash(r.id)
     const likes = 4 + (h % 236)
-    // 호/불호도 예시 값. 대략 다섯 개 중 하나를 불호로 둔다.
-    const tone: Tone = r.tone ?? ((h >>> 16) % 5 === 0 ? "dislike" : "like")
+    // 정보/호/불호도 예시 값. 대략 다섯 개 중 하나는 불호, 하나는 정보로 둔다.
+    const t = (h >>> 16) % 5
+    const tone: Tone = r.tone ?? (t === 0 ? "dislike" : t === 1 ? "info" : "like")
     // 시즌 전환 확인용 예시: 엘리자벳 후기 일부를 이전 시즌 후기로 나눈다.
     const seasonId = r.seasonId ?? (seed.id === "elisabeth" && (h >>> 4) % 3 === 0 ? "el-2024" : undefined)
     return { ...r, tone, seasonId, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }

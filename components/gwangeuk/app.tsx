@@ -31,6 +31,7 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -995,6 +996,7 @@ function ShowHeader({
   onTop: (reviewId: string) => void
 }) {
   const roles = rolesOf(show)
+  const [castOpen, setCastOpen] = useState(false)
   const top = [...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]
   const topNumber = top && show.numbers.find((n) => n.id === top.numberId)
   const draft = draftOf(store, show.id)
@@ -1055,40 +1057,68 @@ function ShowHeader({
           </button>
         )}
         {roles.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">배우로 후기 골라 보기</p>
-              {picked.length > 0 && (
+          // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
+          <div className="flex flex-col gap-2">
+            <Button variant="outline" className="w-full justify-between" onClick={() => setCastOpen(true)}>
+              <span>배우로 후기 골라 보기</span>
+              <span className="flex items-center gap-1 text-muted-foreground">
+                {picked.length > 0 ? `${picked.length}명 · 후기 ${resultCount}개` : `${roles.length}개 역할`}
+                <ChevronDown className="size-4" strokeWidth={2} aria-hidden />
+              </span>
+            </Button>
+            {picked.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {picked.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onPick(key)}
+                    aria-label={`${key.split("|")[1]} 선택 해제`}
+                    className="flex h-8 items-center gap-1 rounded-full bg-primary/10 px-3 text-sm font-medium text-primary"
+                  >
+                    {key.split("|")[1]}
+                    <X className="size-3.5" strokeWidth={2} aria-hidden />
+                  </button>
+                ))}
                 <Button variant="ghost" size="sm" onClick={onReset}>
                   초기화
                 </Button>
-              )}
-            </div>
-            {roles.map((r) => (
-              <div key={r.role} className="flex flex-col gap-1">
-                <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
-                <div className="flex flex-wrap gap-2">
-                  {r.actors.map((actor) => {
-                    const key = `${r.role}|${actor}`
-                    const on = picked.includes(key)
-                    return (
-                      <Button
-                        key={key}
-                        size="sm"
-                        variant={on ? "default" : "outline"}
-                        aria-pressed={on}
-                        onClick={() => onPick(key)}
-                      >
-                        {actor}
-                      </Button>
-                    )
-                  })}
-                </div>
               </div>
-            ))}
-            <p className="text-sm text-muted-foreground">
-              {picked.length > 0 ? `선택한 배우로 본 후기 ${resultCount}개` : "배우를 누르면 그 배우로 본 후기만 모아 볼 수 있어요."}
-            </p>
+            )}
+            <Sheet open={castOpen} onOpenChange={setCastOpen}>
+              <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
+                <SheetHeader className="pr-12">
+                  <SheetTitle className="text-lg font-semibold">배우로 후기 골라 보기</SheetTitle>
+                  <SheetDescription>고른 배우가 나온 회차의 후기만 모아 보여 드려요.</SheetDescription>
+                </SheetHeader>
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
+                  {roles.map((r) => (
+                    <div key={r.role} className="flex flex-col gap-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {r.actors.map((actor) => {
+                          const key = `${r.role}|${actor}`
+                          const on = picked.includes(key)
+                          return (
+                            <Button key={key} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => onPick(key)}>
+                              {actor}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <SheetFooter className="flex-row gap-2 border-t border-border">
+                  <Button variant="outline" size="md" className="flex-1" disabled={picked.length === 0} onClick={onReset}>
+                    초기화
+                  </Button>
+                  <Button size="md" className="flex-[2]" onClick={() => setCastOpen(false)}>
+                    {picked.length > 0 ? `후기 ${resultCount}개 보기` : "닫기"}
+                  </Button>
+                </SheetFooter>
+              </SheetContent>
+            </Sheet>
           </div>
         )}
       </CardContent>

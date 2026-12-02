@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 
@@ -30,7 +30,6 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -159,7 +158,7 @@ export function GwangeukApp() {
   const nav = {
     openReview: (showId: string, reviewId: string) => push({ name: "review", showId, reviewId }),
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
-    onSaved: () => setToast("북마크함에 저장했어요"),
+    onSaved: () => setToast(view.name === "write" ? "단서로 저장했어요" : "북마크함에 저장했어요"),
   }
   const sub = stack[stack.length - 1]
 
@@ -170,13 +169,22 @@ export function GwangeukApp() {
   }
 
   if (view.name === "write") {
+    // 기록 중에 넘버 후기 페이지로 갔다가 뒤로 오면, 쓰던 화면이 스크롤 위치 그대로 남아 있도록 숨겨 둔다.
     return (
-      <WriteScreen
-        show={getShow(view.showId)}
-        store={store}
-        onClose={() => setView({ name: "tabs" })}
-        onSaved={(recordId) => setView({ name: "result", recordId, justSaved: true })}
-      />
+      <NavCtx.Provider value={nav}>
+        <TasteCtx.Provider value={myTaste}>
+          <Toast message={toast} onDismiss={() => setToast("")} duration={3500} />
+          {sub && <SubScreen sub={sub} store={store} />}
+          <div hidden={!!sub}>
+            <WriteScreen
+              show={getShow(view.showId)}
+              store={store}
+              onClose={() => setView({ name: "tabs" })}
+              onSaved={(recordId) => setView({ name: "result", recordId, justSaved: true })}
+            />
+          </div>
+        </TasteCtx.Provider>
+      </NavCtx.Provider>
     )
   }
 
@@ -1162,17 +1170,16 @@ function WriteScreen({
     scrollToId(`write-${next.id}`, { center: true })
     window.setTimeout(() => document.getElementById(`write-${next.id}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 350)
   }
+  const nav = useContext(NavCtx)
+  // 아직 열리지 않은(비활성) 넘버가 하나라도 있으면 안내 문구를 한 번만 보여 준다.
+  const hasIdle = visibleNumbers.some(
+    (n) => !clueFor(show, n.id, store.bookmarks) && !(draft.texts[n.id] ?? "") && !opened.includes(n.id),
+  )
   const enableNumber = (numberId: string) => {
     startDraft(show.id)
     setOpened((o) => (o.includes(numberId) ? o : [...o, numberId]))
     window.setTimeout(() => document.getElementById(`write-${numberId}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 50)
   }
-  const [reviewSheetId, setReviewSheetId] = useState<string | null>(null)
-  const sheetNumber = show.numbers.find((n) => n.id === reviewSheetId)
-  const sheetReviews = sheetNumber
-    ? sortReviews(show.reviews.filter((r) => r.numberId === sheetNumber.id), "likes", store)
-    : []
-  const sheetBookmarked = sheetReviews.some((r) => store.bookmarks.includes(r.id))
 
   return (
     <MobileAppShell
@@ -1244,6 +1251,13 @@ function WriteScreen({
           </ToggleGroup>
         )}
 
+        {hasIdle && (
+          <p className="px-1 text-muted-foreground">
+            흐린 넘버를 누르면 기록을 시작해요. 기억이 흐릿하다면 오른쪽 <span className="font-medium text-primary">후기</span>에서
+            다른 관객의 글을 보고 북마크해 두세요. 기록할 때 단서로 떠올라요.
+          </p>
+        )}
+
         <div className="flex flex-col gap-6">
           {groupByAct(visibleNumbers).map(({ act, numbers }) => (
             <section key={act ?? "all"} className="flex flex-col gap-3">
@@ -1261,9 +1275,22 @@ function WriteScreen({
                       id={`write-${number.id}`}
                       className="relative bg-muted/50 shadow-none ring-0"
                     >
-                      <CardHeader className="opacity-50">
-                        <CardTitle className="text-base font-semibold">{numberName(number)}</CardTitle>
-                        <CardDescription className="leading-relaxed">{number.scene}</CardDescription>
+                      <CardHeader>
+                        <CardTitle className="text-base font-semibold opacity-50">{numberName(number)}</CardTitle>
+                        <CardDescription className="leading-relaxed opacity-50">{number.scene}</CardDescription>
+                        {reviewCount > 0 && (
+                          <CardAction className="relative z-10">
+                            <button
+                              type="button"
+                              aria-label={`${number.title} 다른 관객 후기 ${reviewCount}개 보기`}
+                              onClick={() => nav.openNumber(show.id, number.id)}
+                              className="-mr-1 flex h-8 items-center gap-0.5 rounded-full px-2 text-sm font-medium text-primary tabular-nums active:opacity-70"
+                            >
+                              후기 {reviewCount}
+                              <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
+                            </button>
+                          </CardAction>
+                        )}
                       </CardHeader>
                       <button
                         type="button"
@@ -1271,18 +1298,6 @@ function WriteScreen({
                         onClick={() => enableNumber(number.id)}
                         className="absolute inset-0 rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       />
-                      {reviewCount > 0 && (
-                        <CardContent className="relative z-10 flex">
-                          <button
-                            type="button"
-                            onClick={() => setReviewSheetId(number.id)}
-                            className="-mx-1 flex items-center gap-1 rounded-md px-1 py-1 text-sm font-medium text-primary active:opacity-70"
-                          >
-                            다른 관객의 후기를 보러 갈까요? · {reviewCount}개
-                            <ArrowRight className="size-4" strokeWidth={2} aria-hidden />
-                          </button>
-                        </CardContent>
-                      )}
                     </Card>
                   )
                 }
@@ -1373,34 +1388,6 @@ function WriteScreen({
           직접 작성하기
         </Button>
       </div>
-      <Sheet open={!!sheetNumber} onOpenChange={(o) => !o && setReviewSheetId(null)}>
-        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
-          <SheetHeader className="pr-12">
-            <SheetTitle className="text-lg font-semibold">{sheetNumber && numberName(sheetNumber)}</SheetTitle>
-            <SheetDescription className="text-sm leading-relaxed">
-              기억에 남는 후기를 북마크해 두면, 이 넘버를 기록할 때 단서로 떠올라요.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4">
-            {sheetReviews.map((r) => (
-              <ReviewCard key={r.id} review={r} show={show} store={store} plain />
-            ))}
-          </div>
-          <SheetFooter className="border-t border-border">
-            <Button
-              size="md"
-              className="w-full"
-              onClick={() => {
-                const id = sheetNumber!.id
-                setReviewSheetId(null)
-                enableNumber(id)
-              }}
-            >
-              {sheetBookmarked ? "단서 보면서 기록하기" : "바로 기록하기"}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
     </MobileAppShell>
   )
 }

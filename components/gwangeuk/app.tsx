@@ -30,6 +30,7 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -90,13 +91,15 @@ import {
   type ShowRecord,
 } from "@/lib/show-data"
 
-type Sub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string }
+type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string }
+type Sub = ShowSub | { name: "profile"; author: string }
 
 const NavCtx = createContext<{
   openReview: (showId: string, reviewId: string) => void
   openNumber: (showId: string, numberId: string) => void
+  openProfile: (author: string) => void
   onSaved: () => void
-}>({ openReview: () => {}, openNumber: () => {}, onSaved: () => {} })
+}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, onSaved: () => {} })
 
 /** 내가 북마크한 후기와 내가 쓴 기록으로 만든 관극 성향. 글이 없으면 빈 값이다. */
 const TasteCtx = createContext<Vec>([])
@@ -181,6 +184,7 @@ export function GwangeukApp() {
   const nav = {
     openReview: (showId: string, reviewId: string) => push({ name: "review", showId, reviewId }),
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
+    openProfile: (author: string) => push({ name: "profile", author }),
     onSaved: () => setToast(view.name === "write" ? "단서로 저장했어요" : "북마크함에 저장했어요"),
   }
   const sub = stack[stack.length - 1]
@@ -320,6 +324,19 @@ function SubScreen({
   /** 기록 화면에서 넘어왔을 때만 있다. 이 넘버 기록 칸으로 돌아간다 */
   onWriteNumber?: () => void
 }) {
+  if (sub.name === "profile") return <ProfileScreen key={sub.author} author={sub.author} store={store} />
+  return <ShowSubScreen key={sub.name === "review" ? sub.reviewId : sub.numberId} sub={sub} store={store} onWriteNumber={onWriteNumber} />
+}
+
+function ShowSubScreen({
+  sub,
+  store,
+  onWriteNumber,
+}: {
+  sub: ShowSub
+  store: StoreState
+  onWriteNumber?: () => void
+}) {
   const nav = useContext(NavCtx)
   const show = getShow(sub.showId)
   const review = sub.name === "review" ? show.reviews.find((r) => r.id === sub.reviewId) : undefined
@@ -357,12 +374,22 @@ function SubScreen({
         {review && (
           <div className="flex flex-col gap-1 px-1">
             <p className="text-muted-foreground">{show.title}</p>
-            <h1 className="text-xl font-semibold">
-              {review.author}님의 {review.watchedOn} 관극 후기
-            </h1>
+            {number && (
+              <h1>
+                <button
+                  type="button"
+                  onClick={() => nav.openNumber(show.id, number.id)}
+                  className="flex items-center gap-1 text-left text-xl font-semibold active:opacity-70"
+                >
+                  {numberName(number)} 전체 후기 보러가기
+                  <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+                </button>
+              </h1>
+            )}
             {isThread && <p className="text-muted-foreground">넘버 {thread.length}개로 이어지는 한 편의 후기예요. 위아래로 넘겨 보세요.</p>}
           </div>
         )}
+        {review && !isThread && <ReviewCard review={review} show={show} store={store} plain />}
         {sub.name === "number" && number && (
           <div className="flex flex-col gap-1 px-1">
             <p className="text-muted-foreground">{show.title}</p>
@@ -370,7 +397,7 @@ function SubScreen({
             <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
           </div>
         )}
-        {review && (
+        {review && isThread && (
           <ol className="flex flex-col">
             {rows.map((n, i) => {
               const r = thread.find((t) => t.numberId === n.id) ?? (isThread ? undefined : review)
@@ -403,12 +430,6 @@ function SubScreen({
             })}
           </ol>
         )}
-        {review && number && (
-          <Button variant="outline" onClick={() => nav.openNumber(show.id, number.id)}>
-            {numberName(number)} 전체 후기 보러가기
-            <ArrowRight data-icon="inline-end" strokeWidth={2} aria-hidden />
-          </Button>
-        )}
         {sub.name === "number" && (
           <div className="flex flex-col">
             {list.map((r) => (
@@ -416,6 +437,107 @@ function SubScreen({
             ))}
           </div>
         )}
+      </div>
+    </MobileAppShell>
+  )
+}
+
+/* ───────────── 관객 프로필 ───────────── */
+
+/** 포스터 이미지가 아직 없어 공연마다 색과 제목으로 만든 임시 포스터 */
+const POSTER_TONES = [
+  "from-rose-900 to-rose-600",
+  "from-indigo-950 to-indigo-600",
+  "from-stone-900 to-amber-700",
+  "from-emerald-950 to-emerald-600",
+  "from-violet-950 to-fuchsia-700",
+  "from-slate-900 to-sky-700",
+]
+
+function ShowPoster({ show }: { show: Show }) {
+  const tone = POSTER_TONES[shows.findIndex((s) => s.id === show.id) % POSTER_TONES.length]
+  return (
+    <div
+      className={`flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-xl bg-gradient-to-b p-2.5 text-white ${tone}`}
+      role="img"
+      aria-label={`${show.title} 포스터`}
+    >
+      <span className="text-base leading-tight font-bold break-keep">{show.title}</span>
+      <span className="mt-0.5 truncate text-[11px] opacity-80">{show.venue}</span>
+    </div>
+  )
+}
+
+function ProfileScreen({ author, store }: { author: string; store: StoreState }) {
+  const my = useContext(TasteCtx)
+  const reviewer = reviewerOf(author)
+  const pct = reviewer ? matchPct(my, reviewer.vec) : null
+  const following = store.follows.includes(author)
+  // 관람일(MM.DD)이 최근인 글부터. 같은 날이면 원래 순서를 지킨다.
+  const reviews = shows
+    .flatMap((show) => show.reviews.filter((r) => r.author === author).map((review) => ({ show, review })))
+    .sort((a, b) => b.review.watchedOn.localeCompare(a.review.watchedOn))
+  const watched = shows.filter((show) => show.reviews.some((r) => r.author === author))
+
+  return (
+    <MobileAppShell
+      title={author}
+      leading={
+        <MobileToolbarButton aria-label="뒤로" onClick={() => window.history.back()}>
+          <ChevronLeft strokeWidth={2} />
+        </MobileToolbarButton>
+      }
+    >
+      <div className="flex flex-col gap-5 pt-2 pb-6 break-keep">
+        <div className="flex items-center gap-3 px-1">
+          <div className="grid size-16 shrink-0 place-items-center rounded-full bg-muted text-2xl font-bold text-muted-foreground" aria-hidden>
+            {author.slice(0, 1)}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h1 className="truncate text-xl font-bold">{author}</h1>
+            <p className="text-sm text-muted-foreground">
+              후기 {reviews.length}개 · 공연 {watched.length}편
+            </p>
+            {pct != null && <p className="text-sm font-semibold text-primary">나와 {pct}% 비슷해요</p>}
+          </div>
+          <Button
+            variant={following ? "secondary" : "outline"}
+            size="sm"
+            aria-pressed={following}
+            onClick={() => toggleFollow(author)}
+          >
+            {following ? "팔로잉" : "팔로우"}
+          </Button>
+        </div>
+
+        <Tabs defaultValue="reviews">
+          <TabsList sizing="fill">
+            <TabsTrigger value="reviews">리뷰 {reviews.length}</TabsTrigger>
+            <TabsTrigger value="shows">공연 {watched.length}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="reviews" className="flex flex-col">
+            {reviews.map(({ show, review }) => (
+              <div key={review.id}>
+                <p className="mt-3 px-1 text-sm font-semibold text-muted-foreground">
+                  {show.title} · {numberLabel(show, review.numberId)}
+                </p>
+                <ReviewCard review={review} show={show} store={store} inProfile />
+              </div>
+            ))}
+          </TabsContent>
+          <TabsContent value="shows">
+            <ul className="grid grid-cols-3 gap-2 pt-2">
+              {watched.map((show) => (
+                <li key={show.id} className="flex flex-col gap-1">
+                  <ShowPoster show={show} />
+                  <span className="truncate px-0.5 text-sm text-muted-foreground">
+                    후기 {reviews.filter((r) => r.show.id === show.id).length}개
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </TabsContent>
+        </Tabs>
       </div>
     </MobileAppShell>
   )
@@ -560,7 +682,7 @@ function ShowListScreen({
                 <span className="flex flex-col gap-1">
                   <span className="text-xl leading-snug font-bold">{show.title}</span>
                   <span className="text-sm font-normal text-muted-foreground">
-                    {formatDate(RUN.start)} ~ {formatDate(RUN.end)} · {show.venue}
+                    {formatDate((show.run ?? RUN).start)} ~ {formatDate((show.run ?? RUN).end)} · {show.venue}
                   </span>
                   <span className="text-sm font-normal text-muted-foreground">
                     후기 {show.reviews.length}개{saved > 0 && ` · 북마크 ${saved}개`}
@@ -570,13 +692,19 @@ function ShowListScreen({
                     {matchPct(my, showVector(show)) != null && (
                       <Badge variant="secondary">내 성향과 {matchPct(my, showVector(show))}% 맞는 공연</Badge>
                     )}
-                    <span className="text-sm font-normal text-muted-foreground">
+                    {show.reviews.length > 0 && (
+                      <span className="text-sm font-normal text-muted-foreground">
                       후기는 {topDimensions(showVector(show), 2).map((d) => d.label).join("·")} 위주
                     </span>
+                    )}
                   </span>
-                  <span className="mt-1 line-clamp-2 text-base leading-relaxed font-normal">
-                    “{[...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]?.body}”
-                  </span>
+                  {show.reviews.length > 0 ? (
+                    <span className="mt-1 line-clamp-2 text-base leading-relaxed font-normal">
+                      “{[...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]?.body}”
+                    </span>
+                  ) : (
+                    <span className="mt-1 text-base font-normal text-muted-foreground">첫 후기를 남겨 주세요.</span>
+                  )}
                 </span>
               </MobileListCard>
             </li>
@@ -609,7 +737,14 @@ function HotReviewSlide({ review, show, store }: { review: AudienceReview; show:
         {review.body}
       </button>
       <div className="mt-auto flex items-center justify-between">
-        <span className="truncate text-sm text-muted-foreground">{review.author}</span>
+        <button
+          type="button"
+          aria-label={`${review.author}님 프로필 보기`}
+          onClick={() => nav.openProfile(review.author)}
+          className="relative z-10 truncate text-sm text-muted-foreground active:opacity-70"
+        >
+          {review.author}
+        </button>
         <button
           type="button"
           aria-pressed={bookmarked}
@@ -668,7 +803,10 @@ function ReviewCard({
   hidden,
   plain,
   onBody,
+  inProfile,
 }: {
+  /** 작성자 프로필 안에서는 아바타·이름·팔로우·성향을 반복하지 않는다 */
+  inProfile?: boolean
   /** 본문을 눌렀을 때의 동작. 없으면 후기 페이지로 이동한다 */
   onBody?: () => void
   review: AudienceReview
@@ -697,17 +835,35 @@ function ReviewCard({
 
   return (
     <article id={`review-${review.id}`} className="flex gap-3 border-b border-border px-1 py-4">
-      <div
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground"
-        aria-hidden
-      >
-        {review.author.slice(0, 1)}
-      </div>
+      {inProfile ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+          onClick={() => nav.openProfile(review.author)}
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground active:opacity-70"
+        >
+          {review.author.slice(0, 1)}
+        </button>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate font-bold">{review.author}</span>
-          <span className="shrink-0 text-sm text-muted-foreground">· {review.watchedOn} 관람</span>
-          <Button
+          {inProfile ? (
+            <span className="text-sm text-muted-foreground">
+              {review.watchedOn} 관람{performance && ` · ${pairShort(performance)}`}
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-label={`${review.author}님 프로필 보기`}
+              onClick={() => nav.openProfile(review.author)}
+              className="truncate text-left font-bold active:opacity-70"
+            >
+              {review.author}
+            </button>
+          )}
+          {!inProfile && <span className="shrink-0 text-sm text-muted-foreground">· {review.watchedOn} 관람</span>}
+          {!inProfile && <Button
             variant={following ? "secondary" : "outline"}
             size="xs"
             className="ml-auto shrink-0"
@@ -716,9 +872,9 @@ function ReviewCard({
             onClick={() => toggleFollow(review.author)}
           >
             {following ? "팔로잉" : "팔로우"}
-          </Button>
+          </Button>}
         </div>
-        {(performance || number || pct != null) && (
+        {!inProfile && (performance || number || pct != null) && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             {pct != null && <span className="font-semibold text-primary">나와 {pct}% 비슷해요</span>}
             {performance && <span>{pairShort(performance)}</span>}

@@ -36,6 +36,10 @@ export type Show = {
   /** 오늘 공연 시간 */
   todayLabel: string
   cast?: string
+  /** 공연 기간(YYYY-MM-DD). 없으면 예시 공연 기간(RUN)을 쓴다. */
+  run?: { start: string; end: string }
+  /** 뮤지컬이 아니면 "연극". 넘버 대신 인물별로 기록한다. */
+  kind?: "연극"
   numbers: MusicalNumber[]
   reviews: AudienceReview[]
 }
@@ -560,6 +564,25 @@ const sweeneyTodd: ShowSeed = {
   ],
 }
 
+// 기본 정보: NOL 티켓 공연 페이지, 톱스타뉴스(2026.11.17) 보도. 원작 알렉시 미샬릭.
+// 넘버가 없는 연극이라 등장인물을 기록 단위로 쓴다. 인물 소개는 보도된 줄거리를 바탕으로 요약했다.
+const intraMuros: ShowSeed = {
+  id: "intra-muros",
+  title: "인트라 무로스",
+  venue: "충무아트센터 중극장 블랙",
+  todayLabel: "11월 12일 (목) 20:00",
+  run: { start: "2026-11-10", end: "2027-02-14" },
+  kind: "연극",
+  numbers: [
+    { id: "im-alice", order: 1, title: "알리스", scene: "교도소 연극 수업에 함께 들어온 인물." },
+    { id: "im-richard", order: 2, title: "리샤르", scene: "수감자들을 대상으로 연극 수업을 진행하러 교도소에 온 인물." },
+    { id: "im-jeanne", order: 3, title: "쟌느", scene: "연극 수업을 위해 교도소에 함께 들어온 인물." },
+    { id: "im-ange", order: 4, title: "앙쥬", scene: "수업에 참여하는 수감자. 자신을 억눌러 온 과거를 마주하게 된다." },
+    { id: "im-kevin", order: 5, title: "케빈", scene: "수업에 참여하는 또 한 명의 수감자." },
+  ],
+  reviews: [],
+}
+
 function hash(text: string) {
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
@@ -583,7 +606,7 @@ function build(seed: ShowSeed): Show {
   return { ...seed, reviews }
 }
 
-export const shows: Show[] = [elisabeth, deathNote, sweeneyTodd].map(build)
+export const shows: Show[] = [elisabeth, deathNote, sweeneyTodd, intraMuros].map(build)
 
 export function numberName(number: MusicalNumber) {
   return `${number.code ?? number.order}. ${number.title}`

@@ -27,6 +27,8 @@ export const castRoles: Record<string, CastRole[]> = {
     { role: "L", actors: ["문태하", "권이준"] },
     { role: "류크", actors: ["남궁현", "임재오"] },
   ],
+  // 공개된 캐스팅 중 확인한 것만 넣었다(NOL 티켓 배우 페이지).
+  "intra-muros": [{ role: "앙쥬", actors: ["오대석"] }],
   "sweeney-todd": [
     { role: "스위니 토드", actors: ["정우진", "하태성"] },
     { role: "러빗 부인", actors: ["김라희", "송다은"] },
@@ -62,7 +64,8 @@ export function performancesOf(show: Show): Performance[] {
   const evening = show.todayLabel.match(/\d{2}:\d{2}/)?.[0] ?? "19:30"
   const list: Performance[] = []
   let slot = 0
-  for (let d = parse(RUN.start); d <= parse(RUN.end); d.setDate(d.getDate() + 1)) {
+  const run = show.run ?? RUN
+  for (let d = parse(run.start); d <= parse(run.end); d.setDate(d.getDate() + 1)) {
     for (const time of timesFor(d, evening)) {
       const date = toIso(d)
       list.push({

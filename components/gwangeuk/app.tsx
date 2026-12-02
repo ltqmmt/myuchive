@@ -560,19 +560,28 @@ function ReviewerRow({ author, pct, store }: { author: string; pct: number; stor
   const reviewer = reviewerOf(author)
   const following = store.follows.includes(author)
   const dims = reviewer ? topDimensions(reviewer.vec, 2) : []
+  const nav = useContext(NavCtx)
   return (
     <li className="flex items-center gap-3 py-3">
-      <div className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground" aria-hidden>
-        {author.slice(0, 1)}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-bold">
-          {author} <span className="font-semibold text-primary">{pct}%</span>
+      {/* 아바타와 이름 영역 전체를 누르면 관객 프로필로 간다. 팔로우 버튼은 따로 동작한다. */}
+      <button
+        type="button"
+        onClick={() => nav.openProfile(author)}
+        aria-label={`${author}님 프로필 보기`}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground" aria-hidden>
+          {author.slice(0, 1)}
         </span>
-        <span className="truncate text-sm text-muted-foreground">
-          {dims.map((d) => d.label).join(" · ")} · 후기 {reviewer?.reviewCount ?? 0}개
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-bold">
+            {author} <span className="font-semibold text-primary">{pct}%</span>
+          </span>
+          <span className="truncate text-sm text-muted-foreground">
+            {dims.map((d) => d.label).join(" · ")} · 후기 {reviewer?.reviewCount ?? 0}개
+          </span>
         </span>
-      </div>
+      </button>
       <Button
         variant={following ? "secondary" : "outline"}
         size="sm"

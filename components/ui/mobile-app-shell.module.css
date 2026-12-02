@@ -25,7 +25,7 @@
 
 .shell[data-toolbar] { --toolbar-space: calc(60px + var(--safe-top)); }
 .shell[data-footer="tabs"] { --footer-space: calc(96px + var(--safe-bottom) + var(--tab-lift)); }
-.shell[data-footer="action"] { --footer-space: calc(80px + var(--safe-bottom)); }
+.shell[data-footer="action"] { --footer-space: calc(100px + var(--safe-bottom)); }
 
 .content {
   flex: 1;
@@ -276,4 +276,15 @@
   display: grid;
   gap: 6px;
   color: white;
+}
+
+/* 하단 버튼(bottomAction) 뒤로 본문이 비쳐 보이지 않도록, 위쪽은 흐려지고 아래쪽은 배경색으로 채운다. */
+.bottom:has(> .action) {
+  inset: auto 0 0;
+  padding-top: 28px;
+  padding-inline: 12px;
+  background: linear-gradient(
+    color-mix(in oklab, var(--background) 0%, transparent),
+    var(--background) 28px
+  );
 }

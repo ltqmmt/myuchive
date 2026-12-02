@@ -1171,6 +1171,8 @@ function DateBlock({ show, performance }: { show: Show; performance?: Performanc
 
 type WriteTab = "clues" | "all"
 type WriteApi = { openNumber: (numberId: string) => void }
+/** 아직 저장되지 않은 첫 감상 칸 */
+const NEW_ENTRY = "__new"
 
 function WriteScreen({
   apiRef,
@@ -1199,14 +1201,6 @@ function WriteScreen({
   const [opened, setOpened] = useState<string[]>([])
   const clueDone = bookmarkedNumbers.filter((n) => (draft.texts[n.id] ?? "").trim()).length
   const visibleNumbers = writeTab === "clues" && hasClues ? bookmarkedNumbers : show.numbers
-  const goNext = (numberId: string) => {
-    const list = visibleNumbers
-    const next = list.slice(list.findIndex((n) => n.id === numberId) + 1).find((n) => !(draft.texts[n.id] ?? "").trim())
-    if (!next) return
-    setOpened((o) => (o.includes(next.id) ? o : [...o, next.id]))
-    scrollToId(`write-${next.id}`, { center: true })
-    window.setTimeout(() => document.getElementById(`write-${next.id}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 350)
-  }
   const nav = useContext(NavCtx)
   // 아직 열리지 않은(비활성) 넘버가 하나라도 있으면 안내 문구를 한 번만 보여 준다.
   const hasIdle = visibleNumbers.some(
@@ -1275,12 +1269,17 @@ function WriteScreen({
           />
         </div>
 
-        <section className="flex flex-col gap-3" aria-label="직접 작성">
-        {draft.custom.map((entry, index) => (
-          <Card key={entry.id}>
+        <section className="flex flex-col gap-3" aria-labelledby="free-write-title">
+        <h2 id="free-write-title" className="px-1 text-lg font-semibold">
+          기억나는 대로 먼저 써보세요
+        </h2>
+        {/* 쓴 감상이 없어도 빈 칸 하나를 열어 둔다. 첫 글자를 쓰는 순간 실제 감상으로 저장된다.
+            첫 칸은 key를 고정해 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
+        {(draft.custom.length > 0 ? draft.custom : [{ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" }]).map((entry, index) => (
+          <Card key={index === 0 ? "first" : entry.id}>
             <CardHeader>
               <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>
-              <CardAction>
+              {entry.id !== NEW_ENTRY && <CardAction>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1290,12 +1289,16 @@ function WriteScreen({
                 >
                   <Trash2 strokeWidth={2} aria-hidden />
                 </Button>
-              </CardAction>
+              </CardAction>}
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <Select
                 value={entry.numberId}
-                onValueChange={(numberId) => updateCustomEntry(show.id, entry.id, { numberId })}
+                onValueChange={(numberId) =>
+                  entry.id === NEW_ENTRY
+                    ? updateCustomEntry(show.id, addCustomEntry(show.id, numberId), { numberId })
+                    : updateCustomEntry(show.id, entry.id, { numberId })
+                }
               >
                 <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
                   <SelectValue />
@@ -1312,18 +1315,24 @@ function WriteScreen({
               <Textarea
                 aria-label={`내 감상 ${index + 1}`}
                 autoFocus={entry.id === focusId}
+                placeholder={index === 0 ? "장면, 대사, 배우, 그날의 기분… 순서 상관없이 적어 두세요." : undefined}
                 value={entry.text}
-                onChange={(event) => updateCustomEntry(show.id, entry.id, { text: event.target.value })}
+                onChange={(event) => {
+                  const id = entry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : entry.id
+                  updateCustomEntry(show.id, id, { text: event.target.value })
+                }}
                 className="min-h-32 resize-none leading-relaxed"
               />
             </CardContent>
           </Card>
         ))}
 
-        <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
-          <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
-          직접 작성하기
-        </Button>
+        {draft.custom.length > 0 && (
+          <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
+            <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
+            감상 하나 더 쓰기
+          </Button>
+        )}
         </section>
 
         {hasClues && (
@@ -1422,12 +1431,6 @@ function WriteScreen({
                             text={text}
                             exclude={store.bookmarks}
                           />
-                          {text.trim() && (
-                            <Button variant="ghost" size="sm" className="self-end" onClick={() => goNext(number.id)}>
-                              다음 넘버로
-                              <ArrowRight data-icon="inline-end" strokeWidth={2} aria-hidden />
-                            </Button>
-                          )}
                         </>
                       }
                     </CardContent>

@@ -643,6 +643,7 @@ function ShowListScreen({
   onRequestShow: () => void
 }) {
   const my = useContext(TasteCtx)
+  const [kind, setKind] = useState<"all" | Show["kind"]>("all")
   // 첫 화면에서 바로 저장할 수 있게, 다른 관객이 많이 저장한 후기를 올려 둔다.
   // 화면의 1/3 정도만 차지하도록 가로로 넘기는 캐러셀로 보여 주고, 나머지는 공연 목록에 쓴다.
   const hot = shows
@@ -667,9 +668,22 @@ function ShowListScreen({
           ))}
         </ul>
       </section>
-      <h2 className="px-1 text-xl font-bold">공연 둘러보기</h2>
+      <div className="flex flex-col gap-3">
+        <h2 className="px-1 text-xl font-bold">공연 둘러보기</h2>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          value={kind}
+          onValueChange={(value) => value && setKind(value as typeof kind)}
+          aria-label="공연 분류"
+        >
+          <ToggleGroupItem value="all">전체</ToggleGroupItem>
+          <ToggleGroupItem value="뮤지컬">뮤지컬</ToggleGroupItem>
+          <ToggleGroupItem value="연극">연극</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
       <ul className="flex flex-col gap-3">
-        {shows.map((show) => {
+        {shows.filter((show) => kind === "all" || show.kind === kind).map((show) => {
           const saved = show.reviews.filter((r) => store.bookmarks.includes(r.id)).length
           const inProgress = draftHasText(draftOf(store, show.id))
           return (
@@ -682,7 +696,10 @@ function ShowListScreen({
                 }}
               >
                 <span className="flex flex-col gap-1">
-                  <span className="text-xl leading-snug font-bold">{show.title}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xl leading-snug font-bold">{show.title}</span>
+                    <Badge variant="secondary">{show.kind}</Badge>
+                  </span>
                   <span className="text-sm font-normal text-muted-foreground">
                     {formatDate((show.run ?? RUN).start)} ~ {formatDate((show.run ?? RUN).end)} · {show.venue}
                   </span>
@@ -729,6 +746,7 @@ function HotReviewSlide({ review, show, store }: { review: AudienceReview; show:
     <article className="relative flex h-full flex-col gap-2 rounded-2xl bg-muted p-4">
       <p className="truncate text-sm font-semibold text-muted-foreground">
         {show.title} · {numberLabel(show, review.numberId)}
+        {review.source === "x" && <span className="font-normal"> · from X</span>}
       </p>
       <button
         type="button"
@@ -883,6 +901,7 @@ function ReviewCard({
             {number && <Badge variant="secondary">{numberName(number)}</Badge>}
           </div>
         )}
+        {review.source === "x" && <span className="text-xs text-muted-foreground">from X</span>}
         {hidden && !peek ? (
           <button type="button" onClick={() => setPeek(true)} className="mt-2 text-left leading-relaxed text-muted-foreground">
             <span className="blur-sm select-none" aria-hidden>{review.body}</span>
@@ -1255,7 +1274,8 @@ function ShowDetailScreen({
   onWrite: () => void
 }) {
   const nav = useContext(NavCtx)
-  const [sort, setSort] = useState<SortKey>("number")
+  const isPlay = show.kind === "연극"
+  const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
   const [spoiler, setSpoiler] = useState(false)
@@ -1265,7 +1285,7 @@ function ShowDetailScreen({
   const actIds = new Set(actNumbers.map((n) => n.id))
   const view: Show = {
     ...show,
-    reviews: show.reviews.filter((r) => actIds.has(r.numberId) && matchesCast(show, r, picked)),
+    reviews: show.reviews.filter((r) => (isPlay || actIds.has(r.numberId)) && matchesCast(show, r, picked)),
   }
   const numbers = picked.length > 0 ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
 
@@ -1299,7 +1319,7 @@ function ShowDetailScreen({
         </div>
       )}
 
-      <NumberMap show={view} wishes={wishes} />
+      {!isPlay && <NumberMap show={view} wishes={wishes} />}
 
       <SimilarReviewers store={store} showId={show.id} title="나와 비슷하게 보는 관객" />
 
@@ -1319,7 +1339,7 @@ function ShowDetailScreen({
           aria-label="후기 정렬"
           className="flex-wrap"
         >
-          <ToggleGroupItem value="number">넘버순</ToggleGroupItem>
+          {!isPlay && <ToggleGroupItem value="number">넘버순</ToggleGroupItem>}
           <ToggleGroupItem value="likes">좋아요순</ToggleGroupItem>
           <ToggleGroupItem value="bookmarks">북마크순</ToggleGroupItem>
           <ToggleGroupItem value="recent">최신순</ToggleGroupItem>
@@ -1345,6 +1365,16 @@ function ShowDetailScreen({
         ))
       ) : (
         <FlatReviews key={sort + picked.join() + actTab} show={view} store={store} sort={sort} hidden={spoiler} />
+      )}
+      {isPlay && (
+        <a
+          href={`https://x.com/search?q=${encodeURIComponent(show.title.replace(/\s/g, ""))}&f=live`}
+          target="_blank"
+          rel="noreferrer"
+          className="px-1 text-sm font-medium text-primary"
+        >
+          X에서 「{show.title}」 후기 더 보기 ↗
+        </a>
       )}
     </div>
   )
@@ -1535,7 +1565,7 @@ function WriteScreen({
               </CardAction>}
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <Select
+              {show.numbers.length > 0 && <Select
                 value={entry.numberId}
                 onValueChange={(numberId) =>
                   entry.id === NEW_ENTRY
@@ -1554,7 +1584,7 @@ function WriteScreen({
                     </SelectItem>
                   ))}
                 </SelectContent>
-              </Select>
+              </Select>}
               <Textarea
                 aria-label={`내 감상 ${index + 1}`}
                 autoFocus={entry.id === focusId}

@@ -20,6 +20,8 @@ export type AudienceReview = {
   /** 관람일 MM.DD */
   watchedOn: string
   body: string
+  /** 후기 출처. "x"면 X(트위터)에서 가져온 글로 작게 표시한다. 없으면 이 앱에 쓴 후기. */
+  source?: "x"
   /** 다른 관객들이 누른 좋아요·북마크 수 (예시 값) */
   likes: number
   bookmarks: number
@@ -38,8 +40,8 @@ export type Show = {
   cast?: string
   /** 공연 기간(YYYY-MM-DD). 없으면 예시 공연 기간(RUN)을 쓴다. */
   run?: { start: string; end: string }
-  /** 뮤지컬이 아니면 "연극". 넘버 대신 인물별로 기록한다. */
-  kind?: "연극"
+  /** 공연 분류. 연극은 넘버가 없어 후기·기록을 공연 전체 단위로 다룬다. */
+  kind: "뮤지컬" | "연극"
   numbers: MusicalNumber[]
   reviews: AudienceReview[]
 }
@@ -77,6 +79,7 @@ const elisabeth: ShowSeed = {
   title: "엘리자벳",
   venue: "블루스퀘어 우리은행홀",
   todayLabel: "11월 12일 (목) 19:30",
+  kind: "뮤지컬",
   numbers: [
     {
       id: "el-1-0",
@@ -473,6 +476,7 @@ const deathNote: ShowSeed = {
   title: "데스노트",
   venue: "예시 공연장 B",
   todayLabel: "11월 12일 (목) 20:00",
+  kind: "뮤지컬",
   numbers: [
     {
       id: "dn-1",
@@ -518,6 +522,7 @@ const sweeneyTodd: ShowSeed = {
   title: "스위니토드",
   venue: "예시 공연장 C",
   todayLabel: "11월 12일 (목) 19:00",
+  kind: "뮤지컬",
   numbers: [
     {
       id: "st-1",
@@ -565,7 +570,7 @@ const sweeneyTodd: ShowSeed = {
 }
 
 // 기본 정보: NOL 티켓 공연 페이지, 톱스타뉴스(2026.11.17) 보도. 원작 알렉시 미샬릭.
-// 넘버가 없는 연극이라 등장인물을 기록 단위로 쓴다. 인물 소개는 보도된 줄거리를 바탕으로 요약했다.
+// 연극이라 넘버가 없다. 후기는 공연 전체(WHOLE_SHOW) 단위로 둔다.
 const intraMuros: ShowSeed = {
   id: "intra-muros",
   title: "인트라 무로스",
@@ -573,13 +578,7 @@ const intraMuros: ShowSeed = {
   todayLabel: "11월 12일 (목) 20:00",
   run: { start: "2026-11-10", end: "2027-02-14" },
   kind: "연극",
-  numbers: [
-    { id: "im-alice", order: 1, title: "알리스", scene: "교도소 연극 수업에 함께 들어온 인물." },
-    { id: "im-richard", order: 2, title: "리샤르", scene: "수감자들을 대상으로 연극 수업을 진행하러 교도소에 온 인물." },
-    { id: "im-jeanne", order: 3, title: "쟌느", scene: "연극 수업을 위해 교도소에 함께 들어온 인물." },
-    { id: "im-ange", order: 4, title: "앙쥬", scene: "수업에 참여하는 수감자. 자신을 억눌러 온 과거를 마주하게 된다." },
-    { id: "im-kevin", order: 5, title: "케빈", scene: "수업에 참여하는 또 한 명의 수감자." },
-  ],
+  numbers: [],
   reviews: [],
 }
 

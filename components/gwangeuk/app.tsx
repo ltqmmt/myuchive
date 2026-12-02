@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   MobileAppShell,
-  MobileListCard,
   MobileScreenHeading,
   MobileToolbarButton,
 } from "@/components/ui/mobile-app-shell"
@@ -692,33 +691,35 @@ function ShowListScreen({
           <ToggleGroupItem value="연극">연극</ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <ul className="flex flex-col gap-3">
+      {/* 앨범형: 포스터 2열 그리드. 정보는 리스트형과 같다(제목·분류·취향 일치·기간·공연장). */}
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-5">
         {shows.filter((show) => kind === "all" || show.kind === kind).map((show) => {
+          const current = withSeason(show)
+          const pct = matchPct(my, showVector(show))
           return (
             <li key={show.id}>
-              <MobileListCard
-                chevron={false}
+              <a
                 href={`#${show.id}`}
                 onClick={(event) => {
                   event.preventDefault()
                   onOpen(show.id)
                 }}
+                className="flex flex-col gap-2 rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
-                <span className="flex flex-col gap-1">
-                  <span className="flex items-baseline gap-1.5">
-                    <span className="text-xl leading-snug font-bold">{show.title}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{show.kind}</span>
-                    {matchPct(my, showVector(show)) != null && (
-                      <span className="ml-auto shrink-0 text-xs font-medium text-primary">
-                        취향과 {matchPct(my, showVector(show))}% 일치
-                      </span>
-                    )}
+                <ShowPoster show={show} />
+                <span className="flex flex-col gap-0.5 px-0.5">
+                  <span className="flex items-baseline gap-1">
+                    <span className="truncate text-base leading-snug font-bold">{show.title}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{show.kind}</span>
                   </span>
-                  <span className="text-sm font-normal text-muted-foreground">
-                    {formatPeriod(withSeason(show).run ?? RUN)} · {withSeason(show).venue}
+                  {pct != null && <span className="text-xs font-medium text-primary">취향과 {pct}% 일치</span>}
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    {formatPeriod(current.run ?? RUN)}
+                    <br />
+                    {current.venue}
                   </span>
                 </span>
-              </MobileListCard>
+              </a>
             </li>
           )
         })}

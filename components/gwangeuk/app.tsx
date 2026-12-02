@@ -30,6 +30,7 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -1161,6 +1162,17 @@ function WriteScreen({
     scrollToId(`write-${next.id}`, { center: true })
     window.setTimeout(() => document.getElementById(`write-${next.id}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 350)
   }
+  const enableNumber = (numberId: string) => {
+    startDraft(show.id)
+    setOpened((o) => (o.includes(numberId) ? o : [...o, numberId]))
+    window.setTimeout(() => document.getElementById(`write-${numberId}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 50)
+  }
+  const [reviewSheetId, setReviewSheetId] = useState<string | null>(null)
+  const sheetNumber = show.numbers.find((n) => n.id === reviewSheetId)
+  const sheetReviews = sheetNumber
+    ? sortReviews(show.reviews.filter((r) => r.numberId === sheetNumber.id), "likes", store)
+    : []
+  const sheetBookmarked = sheetReviews.some((r) => store.bookmarks.includes(r.id))
 
   return (
     <MobileAppShell
@@ -1240,6 +1252,40 @@ function WriteScreen({
                 const clue = clueFor(show, number.id, store.bookmarks)
                 const text = draft.texts[number.id] ?? ""
                 const open = !!clue || text.length > 0 || opened.includes(number.id)
+                const reviewCount = show.reviews.filter((r) => r.numberId === number.id).length
+                if (!open) {
+                  // 아직 기록하지 않은 넘버는 비활성 카드로 두고, 카드를 누르면 기록 칸이 열린다.
+                  return (
+                    <Card
+                      key={number.id}
+                      id={`write-${number.id}`}
+                      className="relative bg-muted/50 shadow-none ring-0"
+                    >
+                      <CardHeader className="opacity-50">
+                        <CardTitle className="text-base font-semibold">{numberName(number)}</CardTitle>
+                        <CardDescription className="leading-relaxed">{number.scene}</CardDescription>
+                      </CardHeader>
+                      <button
+                        type="button"
+                        aria-label={`${number.title} 기록하기`}
+                        onClick={() => enableNumber(number.id)}
+                        className="absolute inset-0 rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      />
+                      {reviewCount > 0 && (
+                        <CardContent className="relative z-10 flex">
+                          <button
+                            type="button"
+                            onClick={() => setReviewSheetId(number.id)}
+                            className="-mx-1 flex items-center gap-1 rounded-md px-1 py-1 text-sm font-medium text-primary active:opacity-70"
+                          >
+                            다른 관객의 후기를 보러 갈까요? · {reviewCount}개
+                            <ArrowRight className="size-4" strokeWidth={2} aria-hidden />
+                          </button>
+                        </CardContent>
+                      )}
+                    </Card>
+                  )
+                }
                 return (
                   <Card key={number.id} id={`write-${number.id}`}>
                     <CardHeader>
@@ -1247,7 +1293,7 @@ function WriteScreen({
                       <CardDescription className="leading-relaxed">{number.scene}</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
-                      {open ? (
+                      {
                         <>
                           <ClueField
                             label={`${number.title} 기록`}
@@ -1269,18 +1315,7 @@ function WriteScreen({
                             </Button>
                           )}
                         </>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            startDraft(show.id)
-                            setOpened((o) => [...o, number.id])
-                          }}
-                        >
-                          <PenLine data-icon="inline-start" strokeWidth={2} aria-hidden />
-                          이 넘버 기록하기
-                        </Button>
-                      )}
+                      }
                     </CardContent>
                   </Card>
                 )
@@ -1338,6 +1373,34 @@ function WriteScreen({
           직접 작성하기
         </Button>
       </div>
+      <Sheet open={!!sheetNumber} onOpenChange={(o) => !o && setReviewSheetId(null)}>
+        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
+          <SheetHeader className="pr-12">
+            <SheetTitle className="text-lg font-semibold">{sheetNumber && numberName(sheetNumber)}</SheetTitle>
+            <SheetDescription className="text-sm leading-relaxed">
+              기억에 남는 후기를 북마크해 두면, 이 넘버를 기록할 때 단서로 떠올라요.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4">
+            {sheetReviews.map((r) => (
+              <ReviewCard key={r.id} review={r} show={show} store={store} plain />
+            ))}
+          </div>
+          <SheetFooter className="border-t border-border">
+            <Button
+              size="md"
+              className="w-full"
+              onClick={() => {
+                const id = sheetNumber!.id
+                setReviewSheetId(null)
+                enableNumber(id)
+              }}
+            >
+              {sheetBookmarked ? "단서 보면서 기록하기" : "바로 기록하기"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </MobileAppShell>
   )
 }

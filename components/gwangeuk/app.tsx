@@ -91,11 +91,12 @@ import {
   type ShowRecord,
 } from "@/lib/show-data"
 
-type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string }
+type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string; fromHome?: boolean }
 type Sub = ShowSub | { name: "profile"; author: string }
 
 const NavCtx = createContext<{
-  openReview: (showId: string, reviewId: string) => void
+  /** fromHome: 탐색 홈 캐러셀에서 열었을 때. 이때만 넘버 전체 후기로 가는 큰 제목을 보여 준다 */
+  openReview: (showId: string, reviewId: string, opts?: { fromHome?: boolean }) => void
   openNumber: (showId: string, numberId: string) => void
   openProfile: (author: string) => void
   onSaved: () => void
@@ -182,7 +183,8 @@ export function GwangeukApp() {
     setStack((st) => [...st, sub])
   }
   const nav = {
-    openReview: (showId: string, reviewId: string) => push({ name: "review", showId, reviewId }),
+    openReview: (showId: string, reviewId: string, opts?: { fromHome?: boolean }) =>
+      push({ name: "review", showId, reviewId, fromHome: opts?.fromHome }),
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
     openProfile: (author: string) => push({ name: "profile", author }),
     onSaved: () => setToast(view.name === "write" ? "단서로 저장했어요" : "북마크함에 저장했어요"),
@@ -371,10 +373,10 @@ function ShowSubScreen({
       }
     >
       <div className="flex flex-col gap-4 pt-2 pb-6 break-keep">
-        {review && (
+        {review && (sub.name === "review" && sub.fromHome || isThread) && (
           <div className="flex flex-col gap-1 px-1">
-            <p className="text-muted-foreground">{show.title}</p>
-            {number && (
+            {sub.name === "review" && sub.fromHome && <p className="text-muted-foreground">{show.title}</p>}
+            {sub.name === "review" && sub.fromHome && number && (
               <h1>
                 <button
                   type="button"
@@ -730,7 +732,7 @@ function HotReviewSlide({ review, show, store }: { review: AudienceReview; show:
       </p>
       <button
         type="button"
-        onClick={() => nav.openReview(show.id, review.id)}
+        onClick={() => nav.openReview(show.id, review.id, { fromHome: true })}
         aria-label={`${review.author}님의 후기 전문 보기`}
         className="line-clamp-3 text-left leading-relaxed after:absolute after:inset-0 after:rounded-[inherit] after:content-['']"
       >

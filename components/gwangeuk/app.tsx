@@ -705,9 +705,9 @@ function ShowListScreen({
                 }}
               >
                 <span className="flex flex-col gap-1">
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-baseline gap-1.5">
                     <span className="text-xl leading-snug font-bold">{show.title}</span>
-                    <Badge variant="secondary">{show.kind}</Badge>
+                    <span className="text-xs font-normal text-muted-foreground">{show.kind}</span>
                   </span>
                   <span className="text-sm font-normal text-muted-foreground">
                     {formatPeriod(withSeason(show).run ?? RUN)} · {withSeason(show).venue}

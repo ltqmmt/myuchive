@@ -2,7 +2,7 @@
 
 import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { signOut, useAuthUser } from "@/components/gwangeuk/auth"
 import { ClueField, type Clue } from "@/components/gwangeuk/clue-field"
@@ -146,6 +146,7 @@ export function GwangeukApp() {
   const [stack, setStack] = useState<Sub[]>([])
   const [toast, setToast] = useState("")
   const myTaste = useMyTaste(store)
+  const writeApi = useRef<WriteApi | null>(null)
   useEffect(() => {
     const onPop = () => setStack((st) => st.slice(0, -1))
     window.addEventListener("popstate", onPop)
@@ -174,9 +175,25 @@ export function GwangeukApp() {
       <NavCtx.Provider value={nav}>
         <TasteCtx.Provider value={myTaste}>
           <Toast message={toast} onDismiss={() => setToast("")} duration={3500} />
-          {sub && <SubScreen sub={sub} store={store} />}
+          {sub && (
+            <SubScreen
+              sub={sub}
+              store={store}
+              onWriteNumber={
+                stack.length === 1 && sub.name === "number"
+                  ? () => {
+                      const numberId = sub.numberId
+                      window.history.back()
+                      // 기록 화면이 다시 보인 뒤에 열어야 스크롤과 포커스가 맞는다.
+                      window.setTimeout(() => writeApi.current?.openNumber(numberId), 80)
+                    }
+                  : undefined
+              }
+            />
+          )}
           <div hidden={!!sub}>
             <WriteScreen
+              apiRef={writeApi}
               show={getShow(view.showId)}
               store={store}
               onClose={() => setView({ name: "tabs" })}
@@ -266,7 +283,16 @@ export function GwangeukApp() {
 
 /* ───────────── 후기·넘버 상세 페이지 ───────────── */
 
-function SubScreen({ sub, store }: { sub: Sub; store: StoreState }) {
+function SubScreen({
+  sub,
+  store,
+  onWriteNumber,
+}: {
+  sub: Sub
+  store: StoreState
+  /** 기록 화면에서 넘어왔을 때만 있다. 이 넘버 기록 칸으로 돌아간다 */
+  onWriteNumber?: () => void
+}) {
   const nav = useContext(NavCtx)
   const show = getShow(sub.showId)
   const review = sub.name === "review" ? show.reviews.find((r) => r.id === sub.reviewId) : undefined
@@ -286,6 +312,14 @@ function SubScreen({ sub, store }: { sub: Sub; store: StoreState }) {
   return (
     <MobileAppShell
       title={sub.name === "review" ? "관극 후기" : "전체 후기"}
+      bottomAction={
+        onWriteNumber ? (
+          <Button size="md" className="w-full" onClick={onWriteNumber}>
+            <PenLine data-icon="inline-start" strokeWidth={2} aria-hidden />
+            이 넘버 기록하러 가기
+          </Button>
+        ) : undefined
+      }
       leading={
         <MobileToolbarButton aria-label="뒤로" onClick={() => window.history.back()}>
           <ChevronLeft strokeWidth={2} />
@@ -1136,13 +1170,16 @@ function DateBlock({ show, performance }: { show: Show; performance?: Performanc
 }
 
 type WriteTab = "clues" | "all"
+type WriteApi = { openNumber: (numberId: string) => void }
 
 function WriteScreen({
+  apiRef,
   show,
   store,
   onClose,
   onSaved,
 }: {
+  apiRef?: RefObject<WriteApi | null>
   show: Show
   store: StoreState
   onClose: () => void
@@ -1180,6 +1217,17 @@ function WriteScreen({
     setOpened((o) => (o.includes(numberId) ? o : [...o, numberId]))
     window.setTimeout(() => document.getElementById(`write-${numberId}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 50)
   }
+  useEffect(() => {
+    if (!apiRef) return
+    apiRef.current = {
+      openNumber: (numberId) => {
+        // 단서 탭에 없는 넘버라면 전체 순서로 바꿔서 보여 준다.
+        if (!visibleNumbers.some((n) => n.id === numberId)) setWriteTab("all")
+        enableNumber(numberId)
+        window.setTimeout(() => scrollToId(`write-${numberId}`, { center: true }), 30)
+      },
+    }
+  })
 
   return (
     <MobileAppShell
@@ -1226,6 +1274,57 @@ function WriteScreen({
             aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
           />
         </div>
+
+        <section className="flex flex-col gap-3" aria-label="직접 작성">
+        {draft.custom.map((entry, index) => (
+          <Card key={entry.id}>
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>
+              <CardAction>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`내 감상 ${index + 1} 삭제`}
+                  className="text-muted-foreground"
+                  onClick={() => removeCustomEntry(show.id, entry.id)}
+                >
+                  <Trash2 strokeWidth={2} aria-hidden />
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <Select
+                value={entry.numberId}
+                onValueChange={(numberId) => updateCustomEntry(show.id, entry.id, { numberId })}
+              >
+                <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={WHOLE_SHOW}>공연 전체</SelectItem>
+                  {show.numbers.map((number) => (
+                    <SelectItem key={number.id} value={number.id}>
+                      {numberName(number)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Textarea
+                aria-label={`내 감상 ${index + 1}`}
+                autoFocus={entry.id === focusId}
+                value={entry.text}
+                onChange={(event) => updateCustomEntry(show.id, entry.id, { text: event.target.value })}
+                className="min-h-32 resize-none leading-relaxed"
+              />
+            </CardContent>
+          </Card>
+        ))}
+
+        <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
+          <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
+          직접 작성하기
+        </Button>
+        </section>
 
         {hasClues && (
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
@@ -1339,54 +1438,6 @@ function WriteScreen({
           ))}
         </div>
 
-        {draft.custom.map((entry, index) => (
-          <Card key={entry.id}>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>
-              <CardAction>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`내 감상 ${index + 1} 삭제`}
-                  className="text-muted-foreground"
-                  onClick={() => removeCustomEntry(show.id, entry.id)}
-                >
-                  <Trash2 strokeWidth={2} aria-hidden />
-                </Button>
-              </CardAction>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <Select
-                value={entry.numberId}
-                onValueChange={(numberId) => updateCustomEntry(show.id, entry.id, { numberId })}
-              >
-                <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={WHOLE_SHOW}>공연 전체</SelectItem>
-                  {show.numbers.map((number) => (
-                    <SelectItem key={number.id} value={number.id}>
-                      {numberName(number)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Textarea
-                aria-label={`내 감상 ${index + 1}`}
-                autoFocus={entry.id === focusId}
-                value={entry.text}
-                onChange={(event) => updateCustomEntry(show.id, entry.id, { text: event.target.value })}
-                className="min-h-32 resize-none leading-relaxed"
-              />
-            </CardContent>
-          </Card>
-        ))}
-
-        <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
-          <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
-          직접 작성하기
-        </Button>
       </div>
     </MobileAppShell>
   )

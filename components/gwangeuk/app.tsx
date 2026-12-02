@@ -1017,7 +1017,6 @@ function ShowHeader({
   resultCount,
   onWrite,
   wishCount,
-  onTop,
 }: {
   show: Show
   seasons: Season[]
@@ -1028,12 +1027,9 @@ function ShowHeader({
   resultCount: number
   onWrite: () => void
   wishCount: number
-  onTop: (reviewId: string) => void
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
-  const top = [...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]
-  const topNumber = top && show.numbers.find((n) => n.id === top.numberId)
 
   return (
     <Card>
@@ -1078,17 +1074,6 @@ function ShowHeader({
         </CardContent>
       )}
       <CardContent className="flex flex-col gap-5">
-        {top && topNumber && (
-          <button
-            type="button"
-            onClick={() => onTop(top.id)}
-            className="flex flex-col gap-1 rounded-lg bg-muted p-3 text-left"
-          >
-            <span className="text-xs font-medium text-muted-foreground">북마크가 가장 많은 한 줄 · {numberName(topNumber)}</span>
-            <span className="text-lg leading-snug font-medium">“{top.body}”</span>
-            <span className="text-sm font-medium text-primary">원문 보기 →</span>
-          </button>
-        )}
         {roles.length > 0 && (
           // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
           <div className="flex flex-col gap-2">
@@ -1246,56 +1231,126 @@ const DISLIKE_COLOR = "oklch(0.75 0.13 22)"
 /** 정보 표시색 (회색) */
 const INFO_COLOR = "oklch(0.78 0 0)"
 
-function NumberMap({ show, wishes }: { show: Show; wishes: string[] }) {
-  const counts = new Map<string, number>()
-  const dislikes = new Map<string, number>()
-  const likes = new Map<string, number>()
+/** 넘버별 후기 수를 호·정보·불호로 쌓은 막대 그래프. 막대를 누르면 그 넘버 후기로 간다. */
+function NumberBars({ show, wishes }: { show: Show; wishes: string[] }) {
+  const tally = new Map<string, { like: number; info: number; dislike: number }>()
+  show.numbers.forEach((n) => tally.set(n.id, { like: 0, info: 0, dislike: 0 }))
   show.reviews.forEach((r) => {
-    counts.set(r.numberId, (counts.get(r.numberId) ?? 0) + 1)
-    if (r.tone === "dislike") dislikes.set(r.numberId, (dislikes.get(r.numberId) ?? 0) + 1)
-    if (r.tone === "like") likes.set(r.numberId, (likes.get(r.numberId) ?? 0) + 1)
+    const t = tally.get(r.numberId)
+    if (t) t[r.tone ?? "info"] += 1
   })
-  const max = Math.max(1, ...counts.values())
+  const total = (id: string) => {
+    const t = tally.get(id)!
+    return t.like + t.info + t.dislike
+  }
+  const max = Math.max(1, ...show.numbers.map((n) => total(n.id)))
+  const segs = [
+    { key: "dislike" as const, color: DISLIKE_COLOR },
+    { key: "info" as const, color: INFO_COLOR },
+    { key: "like" as const, color: "var(--primary)" },
+  ]
   return (
     <div className="flex flex-col gap-2 px-1">
-      <p className="text-xs text-muted-foreground">점이 클수록 사람들이 많이 이야기한 장면이에요.</p>
-      <p className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
-        <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: INFO_COLOR }} />정보만</span>
-        <span className="flex items-center gap-1"><span className="size-2.5 rounded-full bg-primary" />호</span>
-        <span className="flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: DISLIKE_COLOR }} />불호</span>
-      </p>
-      <div className="flex flex-wrap items-end gap-x-2 gap-y-3" role="list">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">막대가 길수록 사람들이 많이 이야기한 장면이에요.</p>
+        <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground" aria-hidden>
+          <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-primary" />호</span>
+          <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: INFO_COLOR }} />정보</span>
+          <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: DISLIKE_COLOR }} />불호</span>
+        </p>
+      </div>
+      <div className="flex items-end gap-3" role="list" aria-label="넘버별 후기 수">
         {groupByAct(show.numbers).map(({ act, numbers }) => (
-          <div key={act ?? "all"} className="flex flex-wrap items-end gap-1" role="listitem">
-            {act && <span className="mr-1 text-sm text-muted-foreground">{act}막</span>}
-            {numbers.map((n) => {
-              const c = counts.get(n.id) ?? 0
-              const size = 12 + Math.round((c / max) * 18)
-              // 정보 글은 색에서 빼고, 호가 많을수록 파랑·불호가 많을수록 옅은 빨강으로 섞는다. 정보 글만 있으면 회색.
-              const l = likes.get(n.id) ?? 0
-              const d = dislikes.get(n.id) ?? 0
-              const fill = l + d === 0 ? INFO_COLOR : `color-mix(in oklab, var(--primary) ${Math.round((l / (l + d)) * 100)}%, ${DISLIKE_COLOR})`
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  disabled={c === 0}
-                  aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${l}개, 불호 ${d}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
-                  onClick={() => scrollToId(`explore-${n.id}`)}
-                  style={{
-                    width: size,
-                    height: size,
-                    background: fill,
-                  }}
-                  className={`rounded-full transition-opacity disabled:opacity-20 ${
-                    wishes.includes(n.id) ? "ring-2 ring-offset-2 ring-primary" : "opacity-60 hover:opacity-100"
-                  }`}
-                />
-              )
-            })}
+          <div key={act ?? "all"} className="flex min-w-0 flex-1 flex-col gap-1" role="listitem" style={{ flexGrow: numbers.length }}>
+            <div className="flex h-24 items-end gap-[3px]">
+              {numbers.map((n) => {
+                const t = tally.get(n.id)!
+                const c = total(n.id)
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    disabled={c === 0}
+                    aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${t.like}개, 정보 ${t.info}개, 불호 ${t.dislike}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
+                    onClick={() => scrollToId(`explore-${n.id}`)}
+                    className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[3px] ${wishes.includes(n.id) ? "outline-2 outline-offset-1 outline-primary" : ""}`}
+                    style={{ height: c ? `${Math.max(6, (c / max) * 100)}%` : 2, background: c ? undefined : "var(--muted)" }}
+                  >
+                    {segs.map(({ key, color }) =>
+                      t[key] ? <span key={key} className="block w-full" style={{ flexGrow: t[key], background: color }} /> : null,
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+            {act && <span className="border-t border-border pt-1 text-xs text-muted-foreground">{act}막</span>}
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** 자주 쓰여도 장면을 설명하지 않는 말 */
+const POINT_STOPWORDS = new Set(
+  "정말 너무 진짜 완전 그냥 그리고 그래서 하지만 근데 이번 오늘 그날 다시 계속 조금 약간 가장 제일 많이 처음 마지막 장면 넘버 공연 무대 배우 관극 후기 생각 느낌 부분 순간 정도 때문 하나 모두 같이 함께 보고 봤는데 봤다 했다 있었다 없었다 좋았다 좋았어요 있는 없는 하는 같은 이런 그런 저런 이건 그건 거기 여기 듯한 듯이 사람 회차 객석 소리".split(" "),
+)
+const POINT_SUFFIX = /(에서는|에서도|에서|으로|에게|까지|부터|처럼|보다|이랑|하고|이라|이고|이다|에는|에도|은|는|이|가|을|를|에|의|도|로|와|과|만|요)$/
+
+/** 후기 본문에서 많은 사람이 쓴 낱말을 세어, 주목할 만한 포인트 한 줄을 만든다. */
+function reviewPoint(show: Show) {
+  const docFreq = new Map<string, Set<string>>()
+  for (const r of show.reviews) {
+    const words = new Set(
+      r.body
+        .split(/[^가-힣A-Za-z0-9]+/)
+        .map((w) => w.replace(POINT_SUFFIX, ""))
+        // 공연 제목, 'n막' 같은 숫자 말, 서술어로 끝나는 말은 장면을 설명하지 않아 뺀다.
+        .filter(
+          (w) =>
+            w.length >= 2 &&
+            !POINT_STOPWORDS.has(w) &&
+            !show.title.replace(/\s/g, "").includes(w) &&
+            !/\d/.test(w) &&
+            !/(다|면|세|고|서|게|지|요|죠)$/.test(w),
+        ),
+    )
+    words.forEach((w) => {
+      if (!docFreq.has(w)) docFreq.set(w, new Set())
+      docFreq.get(w)!.add(r.id)
+    })
+  }
+  const keywords = [...docFreq.entries()]
+    .filter(([, ids]) => ids.size >= 2)
+    .sort((a, b) => b[1].size - a[1].size)
+    .slice(0, 3)
+  if (!keywords.length) return null
+  // 첫 키워드가 가장 많이 나온 넘버
+  const ids = keywords[0][1]
+  const byNumber = new Map<string, number>()
+  show.reviews.forEach((r) => ids.has(r.id) && byNumber.set(r.numberId, (byNumber.get(r.numberId) ?? 0) + 1))
+  const topNumberId = [...byNumber.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const number = show.numbers.find((n) => n.id === topNumberId)
+  return { keywords: keywords.map(([w, s]) => ({ word: w, count: s.size })), number }
+}
+
+function ReviewPoint({ show }: { show: Show }) {
+  const point = reviewPoint(show)
+  if (!point) return null
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg bg-muted p-3">
+      <span className="text-xs font-medium text-muted-foreground">관극일기가 파악한 주목할 만한 포인트예요</span>
+      <p className="text-base leading-snug font-medium">
+        {point.keywords.map((k, i) => (
+          <span key={k.word}>
+            {i > 0 && "·"}‘{k.word}’
+          </span>
+        ))}{" "}
+        이야기가 많아요{point.number ? `. 특히 ${numberName(point.number)}에서 자주 나와요.` : "."}
+      </p>
+      <span className="text-xs text-muted-foreground">
+        후기 {show.reviews.length}개 중 {point.keywords.map((k) => `${k.word} ${k.count}`).join(" · ")}
+      </span>
     </div>
   )
 }
@@ -1438,7 +1493,6 @@ function ShowDetailScreen({
   store: StoreState
   onWrite: () => void
 }) {
-  const nav = useContext(NavCtx)
   const focusReview = focusReviewId ? baseShow.reviews.find((r) => r.id === focusReviewId) : undefined
   // 시즌을 바꾸면 공연장·기간·출연진·후기가 모두 그 시즌 것으로 바뀐다.
   const [seasonId, setSeasonId] = useState(focusReview?.seasonId ?? baseShow.seasons?.at(-1)?.id)
@@ -1484,7 +1538,6 @@ function ShowDetailScreen({
         resultCount={view.reviews.length}
         onWrite={onWrite}
         wishCount={wishes.length}
-        onTop={(id) => nav.openReview(show.id, id)}
       />
 
       {hasIntermission && (
@@ -1503,7 +1556,11 @@ function ShowDetailScreen({
         </div>
       )}
 
-      {!isPlay && <NumberMap show={view} wishes={wishes} />}
+      {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
+      <div className="flex flex-col gap-4">
+        <ReviewPoint show={view} />
+        {!isPlay && <NumberBars show={view} wishes={wishes} />}
+      </div>
 
       <SimilarReviewers store={store} showId={show.id} title="나와 비슷하게 보는 관객" />
 

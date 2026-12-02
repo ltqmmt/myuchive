@@ -694,8 +694,6 @@ function ShowListScreen({
       </div>
       <ul className="flex flex-col gap-3">
         {shows.filter((show) => kind === "all" || show.kind === kind).map((show) => {
-          const saved = show.reviews.filter((r) => store.bookmarks.includes(r.id)).length
-          const inProgress = draftHasText(draftOf(store, show.id))
           return (
             <li key={show.id}>
               <MobileListCard
@@ -719,22 +717,6 @@ function ShowListScreen({
                   <span className="text-sm font-normal text-muted-foreground">
                     {formatPeriod(withSeason(show).run ?? RUN)} · {withSeason(show).venue}
                   </span>
-                  <span className="text-sm font-normal text-muted-foreground">
-                    후기 {show.reviews.length}개{saved > 0 && ` · 북마크 ${saved}개`}
-                    {inProgress && " · 작성 중"}
-                  </span>
-                  {show.reviews.length > 0 && (
-                    <span className="text-sm font-normal text-muted-foreground">
-                      후기는 {topDimensions(showVector(show), 2).map((d) => d.label).join("·")} 위주
-                    </span>
-                  )}
-                  {show.reviews.length > 0 ? (
-                    <span className="mt-1 line-clamp-2 text-base leading-relaxed font-normal">
-                      “{[...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]?.body}”
-                    </span>
-                  ) : (
-                    <span className="mt-1 text-base font-normal text-muted-foreground">첫 후기를 남겨 주세요.</span>
-                  )}
                 </span>
               </MobileListCard>
             </li>

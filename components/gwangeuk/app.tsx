@@ -868,19 +868,21 @@ function ReviewCard({
     "flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums transition-colors hover:bg-muted active:scale-95 motion-reduce:transition-none"
 
   return (
-    <article id={`review-${review.id}`} className="flex gap-3 border-b border-border px-1 py-4">
+    <article id={`review-${review.id}`} className="flex flex-col border-b border-border px-1 py-4">
+      {/* 작성자 정보는 윗줄에 두고, 본문·버튼은 아바타 들여쓰기 없이 카드 폭을 다 쓴다. */}
+      <div className="flex items-center gap-2.5">
       {inProfile ? null : (
         <button
           type="button"
           tabIndex={-1}
           aria-hidden
           onClick={() => nav.openProfile(review.author)}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground active:opacity-70"
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground active:opacity-70"
         >
           {review.author.slice(0, 1)}
         </button>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-baseline gap-1.5">
           {inProfile ? (
             <span className="text-sm text-muted-foreground">
@@ -897,16 +899,6 @@ function ReviewCard({
             </button>
           )}
           {!inProfile && <span className="shrink-0 text-sm text-muted-foreground">· {review.watchedOn} 관람</span>}
-          {!inProfile && <Button
-            variant={following ? "secondary" : "outline"}
-            size="xs"
-            className="ml-auto shrink-0"
-            aria-pressed={following}
-            aria-label={following ? `${review.author} 팔로우 취소` : `${review.author} 팔로우`}
-            onClick={() => toggleFollow(review.author)}
-          >
-            {following ? "팔로잉" : "팔로우"}
-          </Button>}
         </div>
         {!inProfile && (performance || number || pct != null) && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
@@ -915,6 +907,18 @@ function ReviewCard({
             {number && <Badge variant="secondary">{numberName(number)}</Badge>}
           </div>
         )}
+        </div>
+          {!inProfile && <Button
+            variant={following ? "secondary" : "outline"}
+            size="xs"
+            className="shrink-0"
+            aria-pressed={following}
+            aria-label={following ? `${review.author} 팔로우 취소` : `${review.author} 팔로우`}
+            onClick={() => toggleFollow(review.author)}
+          >
+            {following ? "팔로잉" : "팔로우"}
+          </Button>}
+      </div>
         {(review.tone || review.source === "x") && (
           <span className="mt-1 flex items-center gap-2">
             <ToneTag tone={review.tone} />
@@ -968,7 +972,6 @@ function ReviewCard({
             {bookmarks.toLocaleString("ko-KR")}
           </button>
         </div>
-      </div>
     </article>
   )
 }

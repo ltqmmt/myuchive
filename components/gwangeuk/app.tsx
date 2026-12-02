@@ -466,6 +466,17 @@ const POSTER_TONES = [
 ]
 
 function ShowPoster({ show }: { show: Show }) {
+  if (show.poster) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- 정적 포스터 몇 장이라 최적화 파이프라인 없이 바로 쓴다
+      <img
+        src={show.poster}
+        alt={`${show.title} 포스터`}
+        loading="lazy"
+        className="aspect-[2/3] w-full rounded-xl bg-muted object-cover"
+      />
+    )
+  }
   const tone = POSTER_TONES[shows.findIndex((s) => s.id === show.id) % POSTER_TONES.length]
   return (
     <div

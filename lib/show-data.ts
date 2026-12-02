@@ -46,6 +46,8 @@ export type Show = {
   cast?: string
   /** 공연 기간(YYYY-MM-DD). 없으면 예시 공연 기간(RUN)을 쓴다. */
   run?: { start: string; end: string }
+  /** 포스터 이미지 경로(public 기준). 없으면 색과 제목으로 만든 임시 포스터 */
+  poster?: string
   /** 시즌(초연·재연…) 목록, 오래된 순. 시즌마다 공연장·기간·출연진·후기가 다르다. */
   seasons?: Season[]
   /** withSeason으로 고른 시즌 */
@@ -115,6 +117,7 @@ const elisabeth: ShowSeed = {
   id: "elisabeth",
   title: "엘리자벳",
   venue: "블루스퀘어 우리은행홀",
+  poster: "/posters/elisabeth.webp",
   todayLabel: "11월 12일 (목) 19:30",
   // 시즌 전환 확인용 예시 시즌. 공연장·기간·출연진은 예시 값이다.
   seasons: [
@@ -527,6 +530,7 @@ const deathNote: ShowSeed = {
   id: "death-note",
   title: "데스노트",
   venue: "예시 공연장 B",
+  poster: "/posters/death-note.webp",
   todayLabel: "11월 12일 (목) 20:00",
   kind: "뮤지컬",
   numbers: [
@@ -573,6 +577,7 @@ const sweeneyTodd: ShowSeed = {
   id: "sweeney-todd",
   title: "스위니토드",
   venue: "예시 공연장 C",
+  poster: "/posters/sweeney-todd.webp",
   todayLabel: "11월 12일 (목) 19:00",
   kind: "뮤지컬",
   numbers: [
@@ -627,6 +632,7 @@ const intraMuros: ShowSeed = {
   id: "intra-muros",
   title: "인트라 무로스",
   venue: "충무아트센터 중극장 블랙",
+  poster: "/posters/intra-muros.webp",
   todayLabel: "11월 12일 (목) 20:00",
   run: { start: "2026-11-10", end: "2027-02-14" },
   kind: "연극",

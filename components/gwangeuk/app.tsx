@@ -155,6 +155,8 @@ export function GwangeukApp() {
   const store = useRecordStore()
   const [tab, setTab] = useState<Tab>("explore")
   const [exploreShowId, setExploreShowId] = useState<string | null>(null)
+  // 탐색 홈 캐러셀에서 고른 후기. 공연 상세로 들어가 그 후기 위치를 보여 준다.
+  const [focusReviewId, setFocusReviewId] = useState<string | null>(null)
   const [view, setView] = useState<View>({ name: "tabs" })
   const [stack, setStack] = useState<Sub[]>([])
   const [toast, setToast] = useState("")
@@ -261,7 +263,13 @@ export function GwangeukApp() {
       title={exploreShow?.title}
       leading={
         exploreShow ? (
-          <MobileToolbarButton aria-label="공연 목록" onClick={() => setExploreShowId(null)}>
+          <MobileToolbarButton
+            aria-label="공연 목록"
+            onClick={() => {
+              setExploreShowId(null)
+              setFocusReviewId(null)
+            }}
+          >
             <ChevronLeft strokeWidth={2} />
           </MobileToolbarButton>
         ) : undefined
@@ -269,7 +277,10 @@ export function GwangeukApp() {
       navigation={{
         "aria-label": "주요 메뉴",
         value: tab,
-        onValueChange: (value) => setTab(value as Tab),
+        onValueChange: (value) => {
+          setTab(value as Tab)
+          setFocusReviewId(null)
+        },
         items: [
           { value: "explore", label: "탐색", icon: <Compass strokeWidth={2} /> },
           { value: "records", label: "내 기록", icon: <NotebookPen strokeWidth={2} /> },
@@ -289,6 +300,7 @@ export function GwangeukApp() {
           <ShowDetailScreen
             key={exploreShow.id}
             show={exploreShow}
+            focusReviewId={focusReviewId}
             store={store}
             onWrite={() => openWrite(exploreShow.id)}
           />
@@ -296,6 +308,10 @@ export function GwangeukApp() {
           <ShowListScreen
             store={store}
             onOpen={setExploreShowId}
+            onOpenReview={(showId, reviewId) => {
+              setFocusReviewId(reviewId)
+              setExploreShowId(showId)
+            }}
             onRequestShow={() => setToast("공연 추가 요청은 곧 열려요")}
           />
         ))}
@@ -666,10 +682,13 @@ function TasteProfile() {
 function ShowListScreen({
   store,
   onOpen,
+  onOpenReview,
   onRequestShow,
 }: {
   store: StoreState
   onOpen: (showId: string) => void
+  /** 캐러셀 후기를 눌렀을 때: 그 공연 상세의 해당 후기로 간다 */
+  onOpenReview: (showId: string, reviewId: string) => void
   /** 목록에 없는 공연 추가 요청. 요청 화면은 아직 없다 */
   onRequestShow: () => void
 }) {
@@ -694,7 +713,7 @@ function ShowListScreen({
         >
           {hot.map(({ show, review }) => (
             <li key={review.id} className="w-[82%] max-w-80 shrink-0 snap-start">
-              <HotReviewSlide review={review} show={show} store={store} />
+              <HotReviewSlide review={review} show={show} store={store} onOpen={() => onOpenReview(show.id, review.id)} />
             </li>
           ))}
         </ul>
@@ -755,7 +774,17 @@ function ShowListScreen({
 }
 
 /** 탐색 첫 화면 캐러셀의 후기 한 장. 본문은 세 줄까지만 보이고, 누르면 후기 페이지로 간다. */
-function HotReviewSlide({ review, show, store }: { review: AudienceReview; show: Show; store: StoreState }) {
+function HotReviewSlide({
+  review,
+  show,
+  store,
+  onOpen,
+}: {
+  review: AudienceReview
+  show: Show
+  store: StoreState
+  onOpen: () => void
+}) {
   const nav = useContext(NavCtx)
   const { bookmarked, bookmarks } = reviewCounts(review, store)
   return (
@@ -766,7 +795,7 @@ function HotReviewSlide({ review, show, store }: { review: AudienceReview; show:
       </p>
       <button
         type="button"
-        onClick={() => nav.openReview(show.id, review.id, { fromHome: true })}
+        onClick={onOpen}
         aria-label={`${review.author}님의 후기 전문 보기`}
         className="line-clamp-3 text-left leading-relaxed after:absolute after:inset-0 after:rounded-[inherit] after:content-['']"
       >
@@ -1274,9 +1303,24 @@ function NumberMap({ show, wishes }: { show: Show; wishes: string[] }) {
 const FLAT_PAGE = 10
 
 /** 넘버 구분 없이 정렬 기준대로 모든 후기를 나열한다. */
-function FlatReviews({ show, store, sort, hidden }: { show: Show; store: StoreState; sort: SortKey; hidden: boolean }) {
-  const [count, setCount] = useState(FLAT_PAGE)
-  const list = sortReviews(show.reviews, sort, store)
+function FlatReviews({
+  show,
+  store,
+  sort,
+  hidden,
+  focusReviewId,
+}: {
+  show: Show
+  store: StoreState
+  sort: SortKey
+  hidden: boolean
+  focusReviewId?: string | null
+}) {
+  const sorted = sortReviews(show.reviews, sort, store)
+  const focusAt = sorted.findIndex((r) => r.id === focusReviewId)
+  // 들어온 후기가 첫 페이지 밖이면 그 후기까지 펼쳐 둔다.
+  const [count, setCount] = useState(Math.max(FLAT_PAGE, focusAt + 1))
+  const list = sorted
   const rest = list.length - count
   return (
     <ol className="flex flex-col" aria-label="후기 목록">
@@ -1297,6 +1341,7 @@ function FlatReviews({ show, store, sort, hidden }: { show: Show; store: StoreSt
 }
 
 function NumberReviews({
+  focusReviewId,
   number,
   show,
   store,
@@ -1304,6 +1349,7 @@ function NumberReviews({
   wished,
   onWish,
 }: {
+  focusReviewId?: string | null
   number: Show["numbers"][number]
   show: Show
   store: StoreState
@@ -1318,7 +1364,9 @@ function NumberReviews({
   )
   const nav = useContext(NavCtx)
   const [showCast, setShowCast] = useState(false)
-  const visible = list.slice(0, REVIEW_PREVIEW)
+  // 미리보기 개수 밖의 후기로 들어왔으면 그 후기를 맨 앞에 끼워 보여 준다.
+  const focused = list.find((r) => r.id === focusReviewId)
+  const visible = (focused ? [focused, ...list.filter((r) => r !== focused)] : list).slice(0, REVIEW_PREVIEW)
   const more = list.length - REVIEW_PREVIEW
   return (
     <section aria-labelledby={`explore-${number.id}`} className="flex flex-col gap-3">
@@ -1380,16 +1428,31 @@ function NumberReviews({
 
 function ShowDetailScreen({
   show: baseShow,
+  focusReviewId,
   store,
   onWrite,
 }: {
   show: Show
+  /** 들어오자마자 보여 줄 후기. 그 후기의 시즌으로 열고, 위치로 스크롤해 잠깐 강조한다 */
+  focusReviewId?: string | null
   store: StoreState
   onWrite: () => void
 }) {
   const nav = useContext(NavCtx)
+  const focusReview = focusReviewId ? baseShow.reviews.find((r) => r.id === focusReviewId) : undefined
   // 시즌을 바꾸면 공연장·기간·출연진·후기가 모두 그 시즌 것으로 바뀐다.
-  const [seasonId, setSeasonId] = useState(baseShow.seasons?.at(-1)?.id)
+  const [seasonId, setSeasonId] = useState(focusReview?.seasonId ?? baseShow.seasons?.at(-1)?.id)
+  useEffect(() => {
+    if (!focusReviewId) return
+    const t = window.setTimeout(() => {
+      scrollToId(`review-${focusReviewId}`, { center: true })
+      document.getElementById(`review-${focusReviewId}`)?.animate(
+        [{ backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)" }, { backgroundColor: "transparent" }],
+        { duration: 1800, delay: 350, easing: "ease-out" },
+      )
+    }, 60)
+    return () => window.clearTimeout(t)
+  }, [focusReviewId])
   const show = withSeason(baseShow, seasonId)
   const isPlay = show.kind === "연극"
   const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
@@ -1474,6 +1537,7 @@ function ShowDetailScreen({
             {numbers.map((number) => (
               <NumberReviews
                 key={number.id}
+                focusReviewId={focusReviewId}
                 number={number}
                 show={view}
                 store={store}
@@ -1485,7 +1549,14 @@ function ShowDetailScreen({
           </div>
         ))
       ) : (
-        <FlatReviews key={sort + picked.join() + actTab} show={view} store={store} sort={sort} hidden={spoiler} />
+        <FlatReviews
+          key={sort + picked.join() + actTab}
+          show={view}
+          store={store}
+          sort={sort}
+          hidden={spoiler}
+          focusReviewId={focusReviewId}
+        />
       )}
       {isPlay && (
         <a

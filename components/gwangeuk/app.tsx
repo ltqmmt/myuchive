@@ -769,7 +769,6 @@ function ShowListScreen({
         <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
         원하는 공연이 없나요?
       </Button>
-      <SimilarReviewers store={store} title="나와 비슷하게 보는 관객" />
     </div>
   )
 }
@@ -1474,7 +1473,6 @@ function FlatReviews({
 }
 
 function NumberReviews({
-  selected,
   focusReviewId,
   number,
   show,
@@ -1483,7 +1481,6 @@ function NumberReviews({
   wished,
   onWish,
 }: {
-  selected?: boolean
   focusReviewId?: string | null
   number: Show["numbers"][number]
   show: Show
@@ -1506,8 +1503,9 @@ function NumberReviews({
   return (
     <section
       id={`numsec-${number.id}`}
+      data-number-section={number.id}
       aria-labelledby={`explore-${number.id}`}
-      className={`flex flex-col gap-3 rounded-xl transition-colors ${selected ? "bg-primary/5 outline-8 outline-primary/5" : ""}`}
+      className="flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="flex flex-col gap-1">
@@ -1593,22 +1591,47 @@ function ShowDetailScreen({
   }, [focusReviewId])
   const show = withSeason(baseShow, seasonId)
   const stickyRef = useRef<HTMLDivElement>(null)
-  const [selectedNumberId, setSelectedNumberId] = useState<string | null>(null)
-  const selectedNumber = show.numbers.find((n) => n.id === selectedNumberId)
+  // 고정된 '관객 후기' 머리의 아래쪽 끝(화면 좌표). 스크롤 영역의 위 여백(툴바+12px) 안에서 붙는다.
+  const stuckBottom = (box: HTMLElement, sticky: HTMLElement) =>
+    box.getBoundingClientRect().top +
+    parseFloat(getComputedStyle(box).paddingTop) +
+    parseFloat(getComputedStyle(sticky).top) +
+    sticky.offsetHeight
+  // 지금 머리 바로 아래에 보이는 넘버. 스크롤하면 바뀌고, 그래프의 ▲ 표시도 이걸 따른다.
+  const [currentNumberId, setCurrentNumberId] = useState<string | null>(null)
+  const currentNumber = show.numbers.find((n) => n.id === currentNumberId)
+  useEffect(() => {
+    const sticky = stickyRef.current
+    const box = scrollBoxOf(sticky)
+    if (!sticky || !box) return
+    const onScroll = () => {
+      const line = stuckBottom(box, sticky) + 1
+      const stuck = sticky.getBoundingClientRect().bottom <= line + 1
+      let current: string | null = null
+      if (stuck) {
+        for (const el of box.querySelectorAll<HTMLElement>("[data-number-section]")) {
+          if (el.getBoundingClientRect().top <= line + 12) current = el.dataset.numberSection ?? null
+          else break
+        }
+      }
+      setCurrentNumberId(current)
+    }
+    onScroll()
+    box.addEventListener("scroll", onScroll, { passive: true })
+    return () => box.removeEventListener("scroll", onScroll)
+  }, [])
   // 그래프에서 넘버를 누르면 넘버순·전체 막으로 바꾸고, 그 넘버 후기가 고정된 머리 바로 아래 오도록 스크롤한다.
   // 목록을 그 넘버만으로 자르지 않아서 앞뒤 넘버 후기도 위아래로 그대로 넘겨 볼 수 있다.
   const jumpToNumber = (numberId: string) => {
     setSort("number")
     setActTab("all")
-    setSelectedNumberId(numberId)
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const el = document.getElementById(`numsec-${numberId}`)
         const sticky = stickyRef.current
         const box = scrollBoxOf(el)
         if (!el || !sticky || !box) return
-        const stuckBottom = box.getBoundingClientRect().top + parseFloat(getComputedStyle(sticky).top) + sticky.offsetHeight
-        box.scrollBy({ top: el.getBoundingClientRect().top - stuckBottom - 12, behavior: "smooth" })
+        box.scrollBy({ top: el.getBoundingClientRect().top - stuckBottom(box, sticky) - 8, behavior: "smooth" })
       }),
     )
   }
@@ -1663,13 +1686,13 @@ function ShowDetailScreen({
       {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
       <div className="flex flex-col gap-4">
         <ReviewPoint show={view} />
-        {!isPlay && <NumberFlow show={view} wishes={wishes} selected={selectedNumberId} onSelect={jumpToNumber} />}
+        {!isPlay && <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />}
       </div>
 
       {/* '관객 후기' 머리는 스크롤해도 위에 붙어 있고, 그래프에서 고른 넘버를 함께 보여 준다. */}
       <div
         ref={stickyRef}
-        className="sticky top-[var(--toolbar-space)] z-20 -mx-5 flex flex-col gap-3 bg-background px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
+        className="sticky -top-3 z-20 -mx-5 flex flex-col gap-3 bg-background px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold">관객 후기</h2>
@@ -1691,19 +1714,11 @@ function ShowDetailScreen({
           <ToggleGroupItem value="bookmarks">북마크순</ToggleGroupItem>
           <ToggleGroupItem value="recent">최신순</ToggleGroupItem>
         </ToggleGroup>
-        {selectedNumber && sort === "number" && (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">그래프에서 고른 넘버</span>
-            <button
-              type="button"
-              onClick={() => setSelectedNumberId(null)}
-              aria-label={`${numberName(selectedNumber)} 선택 해제`}
-              className="flex h-7 min-w-0 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
-            >
-              <span className="truncate">{numberName(selectedNumber)}</span>
-              <X className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
-            </button>
-          </div>
+        {sort === "number" && !isPlay && (
+          // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 높이를 늘 잡아 둬서 머리 높이가 바뀌지 않는다.
+          <p className="h-6 truncate text-base font-semibold" aria-live="polite">
+            {currentNumber ? numberName(currentNumber) : ""}
+          </p>
         )}
       </div>
 
@@ -1714,7 +1729,6 @@ function ShowDetailScreen({
             {numbers.map((number) => (
               <NumberReviews
                 key={number.id}
-                selected={selectedNumberId === number.id}
                 focusReviewId={focusReviewId}
                 number={number}
                 show={view}

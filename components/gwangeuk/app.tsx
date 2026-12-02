@@ -1128,7 +1128,7 @@ function NumberMap({ show, wishes }: { show: Show; wishes: string[] }) {
   const max = Math.max(1, ...counts.values())
   return (
     <div className="flex flex-col gap-2 px-1">
-      <p className="text-xs text-muted-foreground">점이 클수록 관객들이 많이 이야기한 넘버예요. 눌러서 이동해 보세요.</p>
+      <p className="text-xs text-muted-foreground">점이 클수록 사람들이 많이 이야기한 장면이에요.</p>
       <div className="flex flex-wrap items-end gap-x-2 gap-y-3" role="list">
         {groupByAct(show.numbers).map(({ act, numbers }) => (
           <div key={act ?? "all"} className="flex flex-wrap items-end gap-1" role="listitem">
@@ -1475,10 +1475,6 @@ function WriteScreen({
   const clueDone = bookmarkedNumbers.filter((n) => (draft.texts[n.id] ?? "").trim()).length
   const visibleNumbers = writeTab === "clues" && hasClues ? bookmarkedNumbers : show.numbers
   const nav = useContext(NavCtx)
-  // 아직 열리지 않은(비활성) 넘버가 하나라도 있으면 안내 문구를 한 번만 보여 준다.
-  const hasIdle = visibleNumbers.some(
-    (n) => !clueFor(show, n.id, store.bookmarks) && !(draft.texts[n.id] ?? "") && !opened.includes(n.id),
-  )
   const enableNumber = (numberId: string) => {
     startDraft(show.id)
     setOpened((o) => (o.includes(numberId) ? o : [...o, numberId]))
@@ -1630,13 +1626,6 @@ function WriteScreen({
             <ToggleGroupItem value="clues">단서 있는 넘버</ToggleGroupItem>
             <ToggleGroupItem value="all">전체 순서</ToggleGroupItem>
           </ToggleGroup>
-        )}
-
-        {hasIdle && (
-          <p className="px-1 text-muted-foreground">
-            흐린 넘버를 누르면 기록을 시작해요. 기억이 흐릿하다면 오른쪽 <span className="font-medium text-primary">후기</span>에서
-            다른 관객의 글을 보고 북마크해 두세요. 기록할 때 단서로 떠올라요.
-          </p>
         )}
 
         <div className="flex flex-col gap-6">

@@ -386,16 +386,18 @@ function ShowSubScreen({
           <div className="flex flex-col gap-1 px-1">
             {sub.name === "review" && sub.fromHome && <p className="text-muted-foreground">{show.title}</p>}
             {sub.name === "review" && sub.fromHome && number && (
-              <h1>
+              // 넘버 제목은 크게, '전체 후기'는 같은 줄 오른쪽의 작은 링크로.
+              <div className="flex items-baseline gap-3">
+                <h1 className="min-w-0 flex-1 truncate text-xl font-bold">{numberName(number)}</h1>
                 <button
                   type="button"
                   onClick={() => nav.openNumber(show.id, number.id)}
-                  className="flex items-center gap-1 text-left text-xl font-semibold active:opacity-70"
+                  className="flex shrink-0 items-center text-sm font-medium text-primary active:opacity-70"
                 >
-                  {numberName(number)} 전체 후기 보러가기
-                  <ChevronRight className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+                  전체 후기
+                  <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
                 </button>
-              </h1>
+              </div>
             )}
             {isThread && <p className="text-muted-foreground">넘버 {thread.length}개로 이어지는 한 편의 후기예요. 위아래로 넘겨 보세요.</p>}
           </div>

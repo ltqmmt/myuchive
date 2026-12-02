@@ -27,8 +27,6 @@ export const castRoles: Record<string, CastRole[]> = {
     { role: "L", actors: ["문태하", "권이준"] },
     { role: "류크", actors: ["남궁현", "임재오"] },
   ],
-  // 공개된 캐스팅 중 확인한 것만 넣었다(NOL 티켓 배우 페이지).
-  "intra-muros": [{ role: "앙쥬", actors: ["오대석"] }],
   "sweeney-todd": [
     { role: "스위니 토드", actors: ["정우진", "하태성"] },
     { role: "러빗 부인", actors: ["김라희", "송다은"] },
@@ -57,10 +55,16 @@ function timesFor(date: Date, eveningTime: string) {
 
 const cache = new Map<string, Performance[]>()
 
+/** 시즌 출연진이 있으면 그것을, 없으면 공연 기본 캐스팅을 쓴다 */
+export function rolesOf(show: Show): CastRole[] {
+  return show.season?.cast ?? castRoles[show.id] ?? []
+}
+
 export function performancesOf(show: Show): Performance[] {
-  const hit = cache.get(show.id)
+  const key = `${show.id}:${show.season?.id ?? ""}`
+  const hit = cache.get(key)
   if (hit) return hit
-  const roles = castRoles[show.id] ?? []
+  const roles = rolesOf(show)
   const evening = show.todayLabel.match(/\d{2}:\d{2}/)?.[0] ?? "19:30"
   const list: Performance[] = []
   let slot = 0
@@ -82,7 +86,7 @@ export function performancesOf(show: Show): Performance[] {
       slot++
     }
   }
-  cache.set(show.id, list)
+  cache.set(key, list)
   return list
 }
 
@@ -105,7 +109,10 @@ export function defaultPerformance(show: Show) {
 /** 후기의 관람일(MM.DD)에 해당하는 저녁 공연 */
 export function performanceForReview(show: Show, watchedOn: string) {
   const [m, d] = watchedOn.split(".")
-  const list = performancesOn(show, `2026-${m}-${d}`)
+  // 관람일에는 연도가 없어서 공연 기간으로 정한다. 해를 넘기는 공연이면 시작 월보다 이른 달은 다음 해다.
+  const start = (show.run ?? RUN).start
+  const year = Number(start.slice(0, 4)) + (Number(m) < Number(start.slice(5, 7)) ? 1 : 0)
+  const list = performancesOn(show, `${year}-${m}-${d}`)
   return list[list.length - 1]
 }
 

@@ -71,7 +71,7 @@ import {
   pairLabel,
   pairShort,
   performanceForReview,
-  castRoles,
+  rolesOf,
   performancesOf,
   performancesOn,
   toIso,
@@ -87,9 +87,11 @@ import {
   TODAY,
   WHOLE_SHOW,
   type AudienceReview,
+  type Season,
   type Show,
   type ShowRecord,
   type Tone,
+  withSeason,
 } from "@/lib/show-data"
 
 type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string; fromHome?: boolean }
@@ -129,6 +131,12 @@ function bookmarkedFor(show: Show, numberId: string, bookmarks: string[]) {
 function clueFor(show: Show, numberId: string, bookmarks: string[]): Clue | undefined {
   const saved = bookmarkedFor(show, numberId, bookmarks)
   return saved ? { kind: "bookmark", text: saved.body, author: saved.author } : undefined
+}
+
+/** 2026.11.10 ~ 2027.02.14 */
+function formatPeriod(run: { start: string; end: string }) {
+  const f = (iso: string) => iso.replaceAll("-", ".")
+  return `${f(run.start)} ~ ${f(run.end)}`
 }
 
 function numberLabel(show: Show, numberId: string) {
@@ -702,7 +710,7 @@ function ShowListScreen({
                     <Badge variant="secondary">{show.kind}</Badge>
                   </span>
                   <span className="text-sm font-normal text-muted-foreground">
-                    {formatDate((show.run ?? RUN).start)} ~ {formatDate((show.run ?? RUN).end)} · {show.venue}
+                    {formatPeriod(withSeason(show).run ?? RUN)} · {withSeason(show).venue}
                   </span>
                   <span className="text-sm font-normal text-muted-foreground">
                     후기 {show.reviews.length}개{saved > 0 && ` · 북마크 ${saved}개`}
@@ -957,6 +965,8 @@ function ReviewCard({
 
 function ShowHeader({
   show,
+  seasons,
+  onSeason,
   store,
   picked,
   onPick,
@@ -967,6 +977,8 @@ function ShowHeader({
   onTop,
 }: {
   show: Show
+  seasons: Season[]
+  onSeason: (seasonId: string) => void
   store: StoreState
   picked: string[]
   onPick: (key: string) => void
@@ -976,7 +988,7 @@ function ShowHeader({
   wishCount: number
   onTop: (reviewId: string) => void
 }) {
-  const roles = castRoles[show.id] ?? []
+  const roles = rolesOf(show)
   const top = [...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]
   const topNumber = top && show.numbers.find((n) => n.id === top.numberId)
   const draft = draftOf(store, show.id)
@@ -986,10 +998,44 @@ function ShowHeader({
     <Card>
       <CardHeader>
         <CardTitle className="text-2xl leading-tight font-bold">{show.title}</CardTitle>
-        <CardDescription className="text-sm leading-normal">
-          {show.venue} · 후기 {show.reviews.length}개
+        <CardDescription className="flex flex-col gap-0.5 text-sm leading-normal">
+          <span>
+            {formatPeriod(show.run ?? RUN)} · {show.venue}
+          </span>
+          {(show.season?.original || show.season?.director) && (
+            <span>
+              {[show.season.original && `원작 ${show.season.original}`, show.season.director && `연출 ${show.season.director}`]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
+          <span>후기 {show.reviews.length}개</span>
         </CardDescription>
       </CardHeader>
+      {seasons.length > 0 && (
+        <CardContent className="-mt-1">
+          {seasons.length > 1 ? (
+            // 시즌은 보통 몇 개 안 되고 자주 오가므로, 드롭다운보다 한 번에 보이는 버튼이 낫다.
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={show.season?.id}
+              onValueChange={(id) => id && onSeason(id)}
+              aria-label="시즌"
+              className="flex-wrap"
+            >
+              {seasons.map((s) => (
+                <ToggleGroupItem key={s.id} value={s.id}>
+                  {s.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          ) : (
+            <Badge variant="secondary">{seasons[0].label}</Badge>
+          )}
+        </CardContent>
+      )}
       <CardContent className="flex flex-col gap-5">
         {top && topNumber && (
           <button
@@ -1283,7 +1329,7 @@ function NumberReviews({
 }
 
 function ShowDetailScreen({
-  show,
+  show: baseShow,
   store,
   onWrite,
 }: {
@@ -1292,6 +1338,9 @@ function ShowDetailScreen({
   onWrite: () => void
 }) {
   const nav = useContext(NavCtx)
+  // 시즌을 바꾸면 공연장·기간·출연진·후기가 모두 그 시즌 것으로 바뀐다.
+  const [seasonId, setSeasonId] = useState(baseShow.seasons?.at(-1)?.id)
+  const show = withSeason(baseShow, seasonId)
   const isPlay = show.kind === "연극"
   const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
   const [picked, setPicked] = useState<string[]>([])
@@ -1311,6 +1360,11 @@ function ShowDetailScreen({
     <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
+        seasons={baseShow.seasons ?? []}
+        onSeason={(id) => {
+          setSeasonId(id)
+          setPicked([])
+        }}
         store={store}
         picked={picked}
         onPick={(key) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key])}

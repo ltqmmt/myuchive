@@ -26,6 +26,8 @@ export type AudienceReview = {
   /** 후기 출처. "x"면 X(트위터)에서 가져온 글로 작게 표시한다. 없으면 이 앱에 쓴 후기. */
   source?: "x"
   tone?: Tone
+  /** 어느 시즌의 후기인지. 없으면 가장 최근 시즌 */
+  seasonId?: string
   /** 다른 관객들이 누른 좋아요·북마크 수 (예시 값) */
   likes: number
   bookmarks: number
@@ -44,10 +46,40 @@ export type Show = {
   cast?: string
   /** 공연 기간(YYYY-MM-DD). 없으면 예시 공연 기간(RUN)을 쓴다. */
   run?: { start: string; end: string }
+  /** 시즌(초연·재연…) 목록, 오래된 순. 시즌마다 공연장·기간·출연진·후기가 다르다. */
+  seasons?: Season[]
+  /** withSeason으로 고른 시즌 */
+  season?: Season
   /** 공연 분류. 연극은 넘버가 없어 후기·기록을 공연 전체 단위로 다룬다. */
   kind: "뮤지컬" | "연극"
   numbers: MusicalNumber[]
   reviews: AudienceReview[]
+}
+
+export type Season = {
+  id: string
+  label: string
+  venue: string
+  run: { start: string; end: string }
+  original?: string
+  director?: string
+  /** 역할별 배우. 없으면 공연 기본 캐스팅(castRoles)을 쓴다 */
+  cast?: { role: string; actors: string[] }[]
+}
+
+/** 고른 시즌(없으면 가장 최근 시즌)의 공연장·기간·출연진·후기로 바꾼 공연 */
+export function withSeason(show: Show, seasonId?: string): Show {
+  const list = show.seasons
+  if (!list?.length) return show
+  const latest = list[list.length - 1]
+  const season = list.find((s) => s.id === seasonId) ?? latest
+  return {
+    ...show,
+    season,
+    venue: season.venue,
+    run: season.run,
+    reviews: show.reviews.filter((r) => (r.seasonId ?? latest.id) === season.id),
+  }
 }
 
 /** 넘버와 묶이지 않은 공연 전체 감상 */
@@ -84,6 +116,21 @@ const elisabeth: ShowSeed = {
   title: "엘리자벳",
   venue: "블루스퀘어 우리은행홀",
   todayLabel: "11월 12일 (목) 19:30",
+  // 시즌 전환 확인용 예시 시즌. 공연장·기간·출연진은 예시 값이다.
+  seasons: [
+    {
+      id: "el-2024",
+      label: "2024 (예시)",
+      venue: "예시 공연장 A",
+      run: { start: "2024-10-27", end: "2024-12-13" },
+      cast: [
+        { role: "엘리자벳", actors: ["서지안", "민하윤"] },
+        { role: "죽음", actors: ["유건우", "한도결"] },
+        { role: "루케니", actors: ["백승호"] },
+      ],
+    },
+    { id: "el-2026", label: "2026", venue: "블루스퀘어 우리은행홀", run: { start: "2026-10-27", end: "2026-12-13" } },
+  ],
   kind: "뮤지컬",
   numbers: [
     {
@@ -583,6 +630,23 @@ const intraMuros: ShowSeed = {
   todayLabel: "11월 12일 (목) 20:00",
   run: { start: "2026-11-10", end: "2027-02-14" },
   kind: "연극",
+  seasons: [
+    {
+      id: "im-2026",
+      label: "초연",
+      venue: "충무아트센터 중극장 블랙",
+      run: { start: "2026-11-10", end: "2027-02-14" },
+      original: "Alexis Michalik",
+      director: "김태형",
+      cast: [
+        { role: "앙쥬", actors: ["이석준", "오대석", "김도빈"] },
+        { role: "케빈", actors: ["최석진", "정재환", "박두호"] },
+        { role: "알리스", actors: ["홍나현", "유낙원", "이정화"] },
+        { role: "리샤르", actors: ["김재범", "오정택", "안창용"] },
+        { role: "쟌느", actors: ["한수림", "오유민", "이서현"] },
+      ],
+    },
+  ],
   numbers: [],
   reviews: [],
 }
@@ -607,7 +671,9 @@ function build(seed: ShowSeed): Show {
     const likes = 4 + (h % 236)
     // 호/불호도 예시 값. 대략 다섯 개 중 하나를 불호로 둔다.
     const tone: Tone = r.tone ?? ((h >>> 16) % 5 === 0 ? "dislike" : "like")
-    return { ...r, tone, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
+    // 시즌 전환 확인용 예시: 엘리자벳 후기 일부를 이전 시즌 후기로 나눈다.
+    const seasonId = r.seasonId ?? (seed.id === "elisabeth" && (h >>> 4) % 3 === 0 ? "el-2024" : undefined)
+    return { ...r, tone, seasonId, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
   })
   return { ...seed, reviews }
 }

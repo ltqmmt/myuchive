@@ -84,15 +84,19 @@ export function MobileScreenHeading({ className, ...props }: ComponentProps<"h1"
   return <h1 className={cn(styles.screenHeading, className)} {...props} />
 }
 
-type MobileListCardProps = ComponentProps<"a"> & { href: string }
+type MobileListCardProps = ComponentProps<"a"> & {
+  href: string
+  /** 오른쪽 화살표 표시. 기본 true */
+  chevron?: boolean
+}
 
-export function MobileListCard({ className, children, ...props }: MobileListCardProps) {
+export function MobileListCard({ className, children, chevron = true, ...props }: MobileListCardProps) {
   return (
     <a className={cn(styles.listLink, className)} {...props}>
       <Card size="sm" className={styles.listSurface}>
         <CardContent className={styles.listRow}>
-          <span>{children}</span>
-          <ChevronRight aria-hidden="true" />
+          <span className={chevron ? undefined : "min-w-0 flex-1"}>{children}</span>
+          {chevron && <ChevronRight aria-hidden="true" />}
         </CardContent>
       </Card>
     </a>

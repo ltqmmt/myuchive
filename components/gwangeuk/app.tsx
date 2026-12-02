@@ -698,6 +698,7 @@ function ShowListScreen({
           return (
             <li key={show.id}>
               <MobileListCard
+                chevron={false}
                 href={`#${show.id}`}
                 onClick={(event) => {
                   event.preventDefault()
@@ -708,6 +709,11 @@ function ShowListScreen({
                   <span className="flex items-baseline gap-1.5">
                     <span className="text-xl leading-snug font-bold">{show.title}</span>
                     <span className="text-xs font-normal text-muted-foreground">{show.kind}</span>
+                    {matchPct(my, showVector(show)) != null && (
+                      <span className="ml-auto shrink-0 text-xs font-medium text-primary">
+                        취향과 {matchPct(my, showVector(show))}% 일치
+                      </span>
+                    )}
                   </span>
                   <span className="text-sm font-normal text-muted-foreground">
                     {formatPeriod(withSeason(show).run ?? RUN)} · {withSeason(show).venue}
@@ -716,16 +722,11 @@ function ShowListScreen({
                     후기 {show.reviews.length}개{saved > 0 && ` · 북마크 ${saved}개`}
                     {inProgress && " · 작성 중"}
                   </span>
-                  <span className="flex flex-wrap items-center gap-2 pt-1">
-                    {matchPct(my, showVector(show)) != null && (
-                      <Badge variant="secondary">내 성향과 {matchPct(my, showVector(show))}% 맞는 공연</Badge>
-                    )}
-                    {show.reviews.length > 0 && (
-                      <span className="text-sm font-normal text-muted-foreground">
+                  {show.reviews.length > 0 && (
+                    <span className="text-sm font-normal text-muted-foreground">
                       후기는 {topDimensions(showVector(show), 2).map((d) => d.label).join("·")} 위주
                     </span>
-                    )}
-                  </span>
+                  )}
                   {show.reviews.length > 0 ? (
                     <span className="mt-1 line-clamp-2 text-base leading-relaxed font-normal">
                       “{[...show.reviews].sort((a, b) => b.bookmarks - a.bookmarks)[0]?.body}”

@@ -839,11 +839,29 @@ function useWishes(showId: string) {
  * 앱 셸은 바깥이 overflow:hidden이라 scrollIntoView를 쓰면 셸 전체가 밀려 화면이 어긋난다.
  * 가장 가까운 스크롤 영역만 직접 움직인다.
  */
+/** el을 감싼 가장 가까운 스크롤 영역 */
+function scrollBoxOf(el: HTMLElement | null) {
+  let box = el?.parentElement ?? null
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  return box
+}
+
+/**
+ * 탭 화면들은 같은 앱 셸의 스크롤 영역을 함께 쓴다. 그래서 목록을 내려 둔 채 공연에 들어가면
+ * 이전 스크롤 위치가 그대로 남아 중간부터 보인다. 화면이 처음 그려질 때 맨 위로 올린다.
+ */
+function useScrollTopOnMount<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    scrollBoxOf(ref.current)?.scrollTo({ top: 0, behavior: "instant" })
+  }, [])
+  return ref
+}
+
 function scrollToId(id: string, opts: { center?: boolean; instant?: boolean } = {}) {
   const el = document.getElementById(id)
   if (!el) return
-  let box: HTMLElement | null = el.parentElement
-  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  const box = scrollBoxOf(el)
   if (!box) return
   const pad = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
   let top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - pad
@@ -1012,6 +1030,7 @@ function ShowDetailScreen({
   onWrite: () => void
 }) {
   const nav = useContext(NavCtx)
+  const topRef = useScrollTopOnMount<HTMLDivElement>()
   const [sort, setSort] = useState<SortKey>("number")
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
@@ -1027,7 +1046,7 @@ function ShowDetailScreen({
   const numbers = picked.length > 0 ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
 
   return (
-    <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
+    <div ref={topRef} className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
         store={store}

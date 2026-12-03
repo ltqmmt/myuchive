@@ -378,7 +378,8 @@ function ShowSubScreen({
     if (isThread && focusId) scrollToId(`thread-${focusId}`, { center: true, instant: true })
   }, [isThread, focusId])
 
-  const rows = isThread ? show.numbers : number ? [number] : []
+  // 스레드에서는 후기를 남긴 넘버만 잇는다(빈 넘버는 보여 주지 않음).
+  const rows = isThread ? show.numbers.filter((n) => thread.some((t) => t.numberId === n.id)) : number ? [number] : []
 
   return (
     <MobileAppShell

@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Eye, EyeOff, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -1626,7 +1626,8 @@ function ShowDetailScreen({
   const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
-  const [spoiler, setSpoiler] = useState(false)
+  // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
+  const spoiler = false
   const hasIntermission = show.numbers.some((n) => n.act)
   const [wishes, toggleWish] = useWishes(show.id)
   const actNumbers = show.numbers.filter((n) => actTab === "all" || String(n.act) === actTab)
@@ -1676,18 +1677,11 @@ function ShowDetailScreen({
         {!isPlay && <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />}
       </div>
 
-      {/* '관객 후기' 머리는 스크롤해도 위에 붙어 있고, 그래프에서 고른 넘버를 함께 보여 준다. */}
+      {/* 후기 정렬 머리는 스크롤해도 위에 붙어 있고, 지금 보는 넘버를 함께 보여 준다. */}
       <div
         ref={stickyRef}
         className="sticky -top-3 z-20 -mx-5 flex flex-col gap-3 bg-background/76 backdrop-blur-[18px] backdrop-saturate-[1.8] px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">관객 후기</h2>
-          <Button variant="ghost" size="sm" aria-pressed={spoiler} onClick={() => setSpoiler(!spoiler)}>
-            {spoiler ? <EyeOff data-icon="inline-start" strokeWidth={2} aria-hidden /> : <Eye data-icon="inline-start" strokeWidth={2} aria-hidden />}
-            {spoiler ? "스포일러 가림" : "스포일러 가리기"}
-          </Button>
-        </div>
         <ToggleGroup
           type="single"
           variant="outline"

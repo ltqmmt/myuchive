@@ -1869,8 +1869,8 @@ function ShowDetailScreen({
       <Sheet open={castSheet} onOpenChange={setCastSheet}>
         <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
           <SheetHeader className="pr-12">
-            <SheetTitle className="text-lg font-semibold">배우로 후기 거르기</SheetTitle>
-            <SheetDescription>고른 배우가 출연한 회차의 후기만 보여요.</SheetDescription>
+            <SheetTitle className="text-lg font-semibold">배우 필터</SheetTitle>
+            <SheetDescription>페어별 후기를 확인할 수 있어요.</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
             {castRoles.map((r) => (

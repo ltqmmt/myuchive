@@ -1691,7 +1691,7 @@ function ShowDetailScreen({
       />
 
       {hasIntermission && (
-        <div role="group" aria-label="막 선택" className="flex gap-4 px-1">
+        <div id="act-tabs" role="group" aria-label="막 선택" className="flex gap-4 px-1">
           {(["all", "1", "2"] as const).map((v) => (
             <button
               key={v}
@@ -1828,7 +1828,13 @@ function ShowDetailScreen({
             {
               <button
                 type="button"
-                onClick={() => document.getElementById("review-flow")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                // 막 선택(전체·1막·2막)이 상단에 오도록 올린다. 막 구분이 없으면 그래프로.
+                onClick={() =>
+                  (document.getElementById("act-tabs") ?? document.getElementById("review-flow"))?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  })
+                }
                 className="flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary active:opacity-70"
               >
                 <ChevronUp className="size-4" strokeWidth={2} aria-hidden />

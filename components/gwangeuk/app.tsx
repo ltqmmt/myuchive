@@ -2311,26 +2311,27 @@ function WriteScreen({
                       id={`write-${number.id}`}
                       className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3"
                     >
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-muted-foreground">{numberName(number)}</span>
+                      <span className="min-w-0 truncate text-sm font-medium text-muted-foreground">{numberName(number)}</span>
+                      {/* 오른쪽 끝에 + 버튼, 그 왼쪽에 '기억이 잘 안 난다면?' */}
+                      <div className="flex shrink-0 items-center gap-3">
+                        {reviewCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => nav.openNumber(show.id, number.id)}
+                            className="text-xs font-medium text-primary"
+                          >
+                            기억이 잘 안 난다면?
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`${number.title} 기록하기`}
                           onClick={() => enableNumber(number.id)}
-                          className="grid size-7 shrink-0 place-items-center rounded-full bg-background text-foreground shadow-[0_0_0_1px_var(--border)]"
+                          className="grid size-7 place-items-center rounded-full bg-background text-foreground shadow-[0_0_0_1px_var(--border)]"
                         >
                           <Plus className="size-4" strokeWidth={2} aria-hidden />
                         </button>
                       </div>
-                      {reviewCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => nav.openNumber(show.id, number.id)}
-                          className="shrink-0 text-xs font-medium text-primary"
-                        >
-                          기억이 잘 안 난다면?
-                        </button>
-                      )}
                     </div>
                   )
                 }

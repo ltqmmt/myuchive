@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SearchField } from "@/components/ui/search-field"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -1002,25 +1003,18 @@ function ShowHeader({
   show,
   seasons,
   onSeason,
-  picked,
-  onPick,
-  onReset,
-  resultCount,
   onWrite,
-  wishCount,
 }: {
   show: Show
   seasons: Season[]
   onSeason: (seasonId: string) => void
-  picked: string[]
-  onPick: (key: string) => void
-  onReset: () => void
-  resultCount: number
   onWrite: () => void
-  wishCount: number
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
+  const credits = [show.season?.original && `원작 ${show.season.original}`, show.season?.director && `연출 ${show.season.director}`]
+    .filter(Boolean)
+    .join(" · ")
 
   return (
     <Card>
@@ -1028,107 +1022,59 @@ function ShowHeader({
         <CardTitle className="text-2xl leading-tight font-bold">{show.title}</CardTitle>
         <CardDescription className="flex flex-col gap-0.5 text-sm leading-normal">
           <span>
-            {formatPeriod(show.run ?? RUN)} · {show.venue}
+            {/* 시즌이 하나뿐이면 버튼 대신 기간 앞에 글자로만 둔다(누를 수 없는 정보). */}
+            {seasons.length === 1 && `${seasons[0].label} · `}
+            {formatPeriod(show.run ?? RUN)}
           </span>
-          {(show.season?.original || show.season?.director) && (
-            <span>
-              {[show.season.original && `원작 ${show.season.original}`, show.season.director && `연출 ${show.season.director}`]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          )}
-          <span>후기 {show.reviews.length}개</span>
+          <span>{show.venue}</span>
+          {credits && <span>{credits}</span>}
         </CardDescription>
       </CardHeader>
-      {seasons.length > 0 && (
+      {seasons.length > 1 && (
         <CardContent className="-mt-1">
-          {seasons.length > 1 ? (
-            // 시즌은 보통 몇 개 안 되고 자주 오가므로, 드롭다운보다 한 번에 보이는 버튼이 낫다.
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={show.season?.id}
-              onValueChange={(id) => id && onSeason(id)}
-              aria-label="시즌"
-              className="flex-wrap"
-            >
-              {seasons.map((s) => (
-                <ToggleGroupItem key={s.id} value={s.id}>
-                  {s.label}
-                </ToggleGroupItem>
+          {/* 시즌은 보통 몇 개 안 되고 자주 오가므로, 드롭다운보다 한 번에 보이는 버튼이 낫다. */}
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={show.season?.id}
+            onValueChange={(id) => id && onSeason(id)}
+            aria-label="시즌"
+            className="flex-wrap"
+          >
+            {seasons.map((s) => (
+              <ToggleGroupItem key={s.id} value={s.id}>
+                {s.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </CardContent>
+      )}
+      {roles.length > 0 && (
+        <CardContent>
+          {/* 출연진은 공연 정보라 보기만 한다. 배우로 후기를 거르는 건 아래 후기 영역의 '배우' 필터에서. */}
+          <button
+            type="button"
+            aria-expanded={castOpen}
+            onClick={() => setCastOpen(!castOpen)}
+            className="flex w-full items-center justify-between py-1 text-left text-base font-semibold"
+          >
+            출연진
+            <ChevronDown className={`size-5 text-muted-foreground transition-transform ${castOpen ? "rotate-180" : ""}`} strokeWidth={2} aria-hidden />
+          </button>
+          {castOpen && (
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              {roles.map((r) => (
+                <div key={r.role} className="contents">
+                  <dt className="text-muted-foreground">{r.role}</dt>
+                  <dd>{r.actors.join(" · ")}</dd>
+                </div>
               ))}
-            </ToggleGroup>
-          ) : (
-            <Badge variant="secondary">{seasons[0].label}</Badge>
+            </dl>
           )}
         </CardContent>
       )}
-      <CardContent className="flex flex-col gap-5">
-        {roles.length > 0 && (
-          // 출연진 정보를 접고 펼치는 드롭다운. 배우를 누르면 그 배우가 나온 회차의 후기만 남는다.
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              aria-expanded={castOpen}
-              onClick={() => setCastOpen(!castOpen)}
-              className="flex h-11 w-full items-center justify-between rounded-xl border border-border px-4 text-base font-medium"
-            >
-              <span>출연진</span>
-              <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                {picked.length > 0 ? `${picked.length}명 선택 · 후기 ${resultCount}개` : `${roles.length}개 역할`}
-                <ChevronDown className={`size-4 transition-transform ${castOpen ? "rotate-180" : ""}`} strokeWidth={2} aria-hidden />
-              </span>
-            </button>
-            {castOpen && (
-              <div className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3">
-                <p className="text-xs text-muted-foreground">배우를 누르면 그 배우가 나온 회차의 후기만 보여 드려요.</p>
-                {roles.map((r) => (
-                  <div key={r.role} className="flex flex-col gap-1.5">
-                    <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {r.actors.map((actor) => {
-                        const key = `${r.role}|${actor}`
-                        const on = picked.includes(key)
-                        return (
-                          <Button key={key} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => onPick(key)}>
-                            {actor}
-                          </Button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {picked.length > 0 && !castOpen && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {picked.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onPick(key)}
-                    aria-label={`${key.split("|")[1]} 선택 해제`}
-                    className="flex h-8 items-center gap-1 rounded-full bg-primary/10 px-3 text-sm font-medium text-primary"
-                  >
-                    {key.split("|")[1]}
-                    <X className="size-3.5" strokeWidth={2} aria-hidden />
-                  </button>
-                ))}
-              </div>
-            )}
-            {picked.length > 0 && (
-              <Button variant="ghost" size="sm" className="self-start" onClick={onReset}>
-                선택 초기화
-              </Button>
-            )}
-          </div>
-        )}
-      </CardContent>
-      <CardFooter className="flex-col gap-2">
-        {wishCount > 0 && (
-          <p className="text-muted-foreground">기대 넘버 {wishCount}개를 담았어요. 기록할 때 다시 보여드려요.</p>
-        )}
+      <CardFooter>
         {/* 문구는 상태와 관계없이 하나로 두고, 눌림 효과(축소·물결) 없는 평범한 버튼으로 둔다. */}
         <button
           type="button"
@@ -1458,7 +1404,7 @@ function PointCloud({ show, query, onQuery }: { show: Show; query: string; onQue
             setDraft(v)
             if (!v) onQuery("")
           }}
-          placeholder="후기에서 찾고 싶은 말 (예: 조명, 시야)"
+          placeholder="후기 검색 (예: 조명, 시야)"
           aria-label="후기 검색"
           className="bg-background"
         />
@@ -1692,6 +1638,9 @@ function ShowDetailScreen({
     )
   }
   const [picked, setPicked] = useState<string[]>([])
+  const togglePick = (key: string) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key])
+  const castRoles = rolesOf(show)
+  const [castSheet, setCastSheet] = useState(false)
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
   // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
   const spoiler = false
@@ -1719,12 +1668,7 @@ function ShowDetailScreen({
           setSeasonId(id)
           setPicked([])
         }}
-        picked={picked}
-        onPick={(key) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key])}
-        onReset={() => setPicked([])}
-        resultCount={view.reviews.length}
         onWrite={onWrite}
-        wishCount={wishes.length}
       />
 
       {hasIntermission && (
@@ -1735,7 +1679,7 @@ function ShowDetailScreen({
               type="button"
               aria-pressed={actTab === v}
               onClick={() => setActTab(v)}
-              className={`py-1 ${actTab === v ? "border-b-2 border-primary font-semibold text-foreground" : "text-muted-foreground"}`}
+              className={`border-b-2 pb-1 text-base ${actTab === v ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground"}`}
             >
               {v === "all" ? "전체" : `${v}막`}
             </button>
@@ -1757,7 +1701,7 @@ function ShowDetailScreen({
       {!isPlay && (
         <div id="review-flow" className="flex flex-col gap-2">
           <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />
-          <p className="px-1 text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
+          <p className="px-1 text-xs text-muted-foreground">그래프를 누르면 해당 넘버 후기로 이동해요</p>
         </div>
       )}
 
@@ -1769,13 +1713,13 @@ function ShowDetailScreen({
       >
         <div className="flex items-center justify-between gap-3">
           {isPlay ? (
-            <span className="text-base font-semibold">전체 후기</span>
+            <span className="text-base font-semibold">후기 {view.reviews.length}개</span>
           ) : (
             <div role="tablist" aria-label="후기 보기" className="flex gap-4">
               {(
                 [
-                  ["all", "전체 후기"],
-                  ["number", "넘버순"],
+                  ["all", "전체"],
+                  ["number", "넘버별"],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -1793,6 +1737,18 @@ function ShowDetailScreen({
               ))}
             </div>
           )}
+          <div className="flex shrink-0 items-center gap-1">
+          {castRoles.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCastSheet(true)}
+              aria-label={picked.length ? `배우 필터, ${picked.length}명 선택됨` : "배우 필터"}
+              className={`flex h-8 items-center gap-1 rounded-full px-2.5 text-sm ${picked.length ? "bg-primary/10 font-medium text-primary" : "text-foreground"}`}
+            >
+              배우{picked.length > 0 && ` ${picked.length}`}
+              <ChevronDown className="size-4 opacity-60" strokeWidth={2} aria-hidden />
+            </button>
+          )}
           <Select value={order} onValueChange={(v) => setOrder(v as typeof order)}>
             <SelectTrigger size="sm" className="border-0 px-2 text-sm" aria-label="후기 정렬">
               <SelectValue />
@@ -1803,19 +1759,45 @@ function ShowDetailScreen({
               <SelectItem value="recent">최신순</SelectItem>
             </SelectContent>
           </Select>
+          </div>
         </div>
-        {query && (
-          <div className="flex items-center gap-2 text-sm">
+        {(query || picked.length > 0) && (
+          // 지금 걸린 조건(검색어·배우)을 한 줄에 모아 보여 주고, 하나씩 또는 한 번에 풀 수 있게 한다.
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label={`검색어 ${query} 지우기`}
+                className="flex h-7 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
+              >
+                ‘{query}’
+                <X className="size-3.5" strokeWidth={2} aria-hidden />
+              </button>
+            )}
+            {picked.map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => togglePick(key)}
+                aria-label={`${key.split("|")[1]} 필터 지우기`}
+                className="flex h-7 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
+              >
+                {key.split("|")[1]}
+                <X className="size-3.5" strokeWidth={2} aria-hidden />
+              </button>
+            ))}
+            <span className="text-muted-foreground">후기 {view.reviews.length}개</span>
             <button
               type="button"
-              onClick={() => setQuery("")}
-              aria-label={`'${query}' 검색 해제`}
-              className="flex h-7 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
+              onClick={() => {
+                setQuery("")
+                setPicked([])
+              }}
+              className="ml-auto text-sm text-muted-foreground underline underline-offset-2"
             >
-              ‘{query}’
-              <X className="size-3.5" strokeWidth={2} aria-hidden />
+              모두 지우기
             </button>
-            <span className="text-muted-foreground">후기 {view.reviews.length}개</span>
           </div>
         )}
         {tab === "number" && currentNumber && (
@@ -1831,15 +1813,31 @@ function ShowDetailScreen({
                 className="flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary active:opacity-70"
               >
                 <ChevronUp className="size-4" strokeWidth={2} aria-hidden />
-                그래프로
+                그래프 보기
               </button>
             }
           </div>
         )}
       </div>
 
-      {query && view.reviews.length === 0 && (
-        <p className="px-1 py-6 text-center text-muted-foreground">‘{query}’이(가) 들어간 후기가 없어요.</p>
+      {view.reviews.length === 0 && (
+        <div className="flex flex-col items-center gap-2 px-1 py-8 text-center">
+          <p className="text-muted-foreground">
+            {query || picked.length ? "조건에 맞는 후기가 없어요." : "아직 후기가 없어요. 첫 관극일기를 남겨 보세요."}
+          </p>
+          {(query || picked.length > 0) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery("")
+                setPicked([])
+              }}
+            >
+              조건 지우기
+            </Button>
+          )}
+        </div>
       )}
       {tab === "number" ? (
         groupByAct(numbers).map(({ act, numbers }) => (
@@ -1868,6 +1866,40 @@ function ShowDetailScreen({
           focusReviewId={focusReviewId}
         />
       )}
+      <Sheet open={castSheet} onOpenChange={setCastSheet}>
+        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
+          <SheetHeader className="pr-12">
+            <SheetTitle className="text-lg font-semibold">배우로 후기 거르기</SheetTitle>
+            <SheetDescription>고른 배우가 출연한 회차의 후기만 보여요.</SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
+            {castRoles.map((r) => (
+              <div key={r.role} className="flex flex-col gap-1.5">
+                <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
+                <div className="flex flex-wrap gap-2">
+                  {r.actors.map((actor) => {
+                    const key = `${r.role}|${actor}`
+                    const on = picked.includes(key)
+                    return (
+                      <Button key={key} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => togglePick(key)}>
+                        {actor}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <SheetFooter className="flex-row gap-2 border-t border-border">
+            <Button variant="outline" size="md" className="flex-1" disabled={picked.length === 0} onClick={() => setPicked([])}>
+              초기화
+            </Button>
+            <Button size="md" className="flex-[2]" onClick={() => setCastSheet(false)}>
+              후기 {view.reviews.length}개 보기
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
       {isPlay && (
         <a
           href={`https://x.com/search?q=${encodeURIComponent(show.title.replace(/\s/g, ""))}&f=live`}
@@ -1875,7 +1907,7 @@ function ShowDetailScreen({
           rel="noreferrer"
           className="px-1 text-sm font-medium text-primary"
         >
-          X에서 「{show.title}」 후기 더 보기 ↗
+          X에서 「{show.title}」 후기 더 보기
         </a>
       )}
     </div>

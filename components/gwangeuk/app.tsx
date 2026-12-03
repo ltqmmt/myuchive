@@ -273,7 +273,8 @@ export function GwangeukApp() {
           </MobileToolbarButton>
         ) : undefined
       }
-      navigation={{
+      // 하단 탭바(GNB)는 각 탭의 첫 화면에서만. 공연 상세처럼 한 단계 들어간 화면에서는 숨긴다.
+      navigation={exploreShow ? undefined : {
         "aria-label": "주요 메뉴",
         value: tab,
         onValueChange: (value) => {

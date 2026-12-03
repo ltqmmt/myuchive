@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, Star, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -31,7 +31,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SearchField } from "@/components/ui/search-field"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
 import { Toast } from "@/components/ui/toast"
@@ -70,7 +69,6 @@ import {
   findPerformance,
   formatPerformance,
   pairLabel,
-  pairShort,
   performanceForReview,
   rolesOf,
   performancesOf,
@@ -887,7 +885,6 @@ function ReviewCard({
   hidden?: boolean
 }) {
   const { liked, bookmarked, likes, bookmarks } = reviewCounts(review, store)
-  const performance = performanceForReview(show, review.watchedOn)
   const number = showNumber ? show.numbers.find((n) => n.id === review.numberId) : undefined
   const [peek, setPeek] = useState(false)
   const nav = useContext(NavCtx)
@@ -918,7 +915,7 @@ function ReviewCard({
         <div className="flex min-w-0 items-baseline gap-1.5">
           {inProfile ? (
             <span className="text-sm text-muted-foreground">
-              {review.watchedOn} 관람{performance && ` · ${pairShort(performance)}`}
+              {review.watchedOn} 관람
             </span>
           ) : (
             <button
@@ -932,10 +929,10 @@ function ReviewCard({
           )}
           {!inProfile && <span className="shrink-0 text-sm text-muted-foreground">· {review.watchedOn} 관람</span>}
         </div>
-        {!inProfile && (performance || number || pct != null) && (
+        {/* 회차 배우는 공연 정보의 출연진 필터로 고르니 후기마다 반복하지 않는다. */}
+        {!inProfile && (number || pct != null) && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             {pct != null && <span className="font-semibold text-primary">나와 {pct}% 비슷해요</span>}
-            {performance && <span>{pairShort(performance)}</span>}
             {number && <Badge variant="secondary">{numberName(number)}</Badge>}
           </div>
         )}
@@ -1066,16 +1063,42 @@ function ShowHeader({
       )}
       <CardContent className="flex flex-col gap-5">
         {roles.length > 0 && (
-          // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
+          // 출연진 정보를 접고 펼치는 드롭다운. 배우를 누르면 그 배우가 나온 회차의 후기만 남는다.
           <div className="flex flex-col gap-2">
-            <Button variant="outline" className="w-full justify-between" onClick={() => setCastOpen(true)}>
-              <span>배우로 후기 골라 보기</span>
-              <span className="flex items-center gap-1 text-muted-foreground">
-                {picked.length > 0 ? `${picked.length}명 · 후기 ${resultCount}개` : `${roles.length}개 역할`}
-                <ChevronDown className="size-4" strokeWidth={2} aria-hidden />
+            <button
+              type="button"
+              aria-expanded={castOpen}
+              onClick={() => setCastOpen(!castOpen)}
+              className="flex h-11 w-full items-center justify-between rounded-xl border border-border px-4 text-base font-medium"
+            >
+              <span>출연진</span>
+              <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                {picked.length > 0 ? `${picked.length}명 선택 · 후기 ${resultCount}개` : `${roles.length}개 역할`}
+                <ChevronDown className={`size-4 transition-transform ${castOpen ? "rotate-180" : ""}`} strokeWidth={2} aria-hidden />
               </span>
-            </Button>
-            {picked.length > 0 && (
+            </button>
+            {castOpen && (
+              <div className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3">
+                <p className="text-xs text-muted-foreground">배우를 누르면 그 배우가 나온 회차의 후기만 보여 드려요.</p>
+                {roles.map((r) => (
+                  <div key={r.role} className="flex flex-col gap-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {r.actors.map((actor) => {
+                        const key = `${r.role}|${actor}`
+                        const on = picked.includes(key)
+                        return (
+                          <Button key={key} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => onPick(key)}>
+                            {actor}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {picked.length > 0 && !castOpen && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {picked.map((key) => (
                   <button
@@ -1089,45 +1112,13 @@ function ShowHeader({
                     <X className="size-3.5" strokeWidth={2} aria-hidden />
                   </button>
                 ))}
-                <Button variant="ghost" size="sm" onClick={onReset}>
-                  초기화
-                </Button>
               </div>
             )}
-            <Sheet open={castOpen} onOpenChange={setCastOpen}>
-              <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
-                <SheetHeader className="pr-12">
-                  <SheetTitle className="text-lg font-semibold">배우로 후기 골라 보기</SheetTitle>
-                  <SheetDescription>고른 배우가 나온 회차의 후기만 모아 보여 드려요.</SheetDescription>
-                </SheetHeader>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-2">
-                  {roles.map((r) => (
-                    <div key={r.role} className="flex flex-col gap-1.5">
-                      <p className="text-xs font-medium text-muted-foreground">{r.role}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {r.actors.map((actor) => {
-                          const key = `${r.role}|${actor}`
-                          const on = picked.includes(key)
-                          return (
-                            <Button key={key} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => onPick(key)}>
-                              {actor}
-                            </Button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <SheetFooter className="flex-row gap-2 border-t border-border">
-                  <Button variant="outline" size="md" className="flex-1" disabled={picked.length === 0} onClick={onReset}>
-                    초기화
-                  </Button>
-                  <Button size="md" className="flex-[2]" onClick={() => setCastOpen(false)}>
-                    {picked.length > 0 ? `후기 ${resultCount}개 보기` : "닫기"}
-                  </Button>
-                </SheetFooter>
-              </SheetContent>
-            </Sheet>
+            {picked.length > 0 && (
+              <Button variant="ghost" size="sm" className="self-start" onClick={onReset}>
+                선택 초기화
+              </Button>
+            )}
           </div>
         )}
       </CardContent>
@@ -1521,8 +1512,6 @@ function NumberReviews({
   show,
   store,
   hidden,
-  wished,
-  onWish,
 }: {
   order: SortKey
   focusReviewId?: string | null
@@ -1530,8 +1519,6 @@ function NumberReviews({
   show: Show
   store: StoreState
   hidden: boolean
-  wished: boolean
-  onWish: () => void
 }) {
   const list = sortReviews(
     show.reviews.filter((review) => review.numberId === number.id),
@@ -1581,16 +1568,6 @@ function NumberReviews({
             </p>
           )}
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-pressed={wished}
-          aria-label={wished ? `${numberName(number)} 기대 넘버 해제` : `${numberName(number)} 기대 넘버로 담기`}
-          onClick={onWish}
-          className={wished ? "text-primary" : "text-muted-foreground"}
-        >
-          <Star strokeWidth={2} fill={wished ? "currentColor" : "none"} aria-hidden />
-        </Button>
       </div>
       <div className="flex flex-col">
         {visible.map((review) => (
@@ -1717,7 +1694,7 @@ function ShowDetailScreen({
   // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
   const spoiler = false
   const hasIntermission = show.numbers.some((n) => n.act)
-  const [wishes, toggleWish] = useWishes(show.id)
+  const [wishes] = useWishes(show.id)
   const actNumbers = show.numbers.filter((n) => actTab === "all" || String(n.act) === actTab)
   const actIds = new Set(actNumbers.map((n) => n.id))
   const view: Show = {
@@ -1865,8 +1842,6 @@ function ShowDetailScreen({
                 show={view}
                 store={store}
                 hidden={spoiler}
-                wished={wishes.includes(number.id)}
-                onWish={() => toggleWish(number.id)}
               />
             ))}
           </div>

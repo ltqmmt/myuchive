@@ -1000,8 +1000,6 @@ function ReviewCard({
 
 function ShowHeader({
   show,
-  query,
-  onQuery,
   seasons,
   onSeason,
   picked,
@@ -1012,8 +1010,6 @@ function ShowHeader({
   wishCount,
 }: {
   show: Show
-  query: string
-  onQuery: (q: string) => void
   seasons: Season[]
   onSeason: (seasonId: string) => void
   picked: string[]
@@ -1069,7 +1065,6 @@ function ShowHeader({
         </CardContent>
       )}
       <CardContent className="flex flex-col gap-5">
-        <PointCloud show={show} query={query} onQuery={onQuery} />
         {roles.length > 0 && (
           // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
           <div className="flex flex-col gap-2">
@@ -1740,8 +1735,6 @@ function ShowDetailScreen({
     <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
-        query={query}
-        onQuery={applyQuery}
         seasons={baseShow.seasons ?? []}
         onSeason={(id) => {
           setSeasonId(id)
@@ -1777,6 +1770,8 @@ function ShowDetailScreen({
           <p className="px-1 text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
         </div>
       )}
+      {/* 관극 포인트는 후기에서 뽑은 것이라 그래프 바로 아래, 후기 목록 위에 둔다. */}
+      <PointCloud show={show} query={query} onQuery={applyQuery} />
 
       {/* 후기 정렬 머리는 스크롤해도 위에 붙어 있고, 지금 보는 넘버를 함께 보여 준다. */}
       <div

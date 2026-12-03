@@ -2307,9 +2307,11 @@ function WriteScreen({
                   )
                 }
                 return (
-                  // 쓰는 중인 넘버는 제목·장면 설명 없이 후기(단서)와 입력란만 보여 준다.
+                  // 쓰는 중인 넘버는 후기(단서)와 입력란 위주로. '북마크한 후기' 탭에서는 제목 없이,
+                  // '전체 순서' 탭에서는 어느 넘버인지 알 수 있게 작은 회색 넘버명만 둔다.
                   <Card key={number.id} id={`write-${number.id}`}>
-                    <CardContent className="flex flex-col gap-3">
+                    <CardContent className="flex flex-col gap-2">
+                      {writeTab === "all" && <p className="text-xs text-muted-foreground">{numberName(number)}</p>}
                       {
                         <>
                           <ClueField

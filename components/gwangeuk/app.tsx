@@ -2283,7 +2283,6 @@ function WriteScreen({
                     >
                       <CardHeader>
                         <CardTitle className="text-base font-semibold opacity-50">{numberName(number)}</CardTitle>
-                        <CardDescription className="leading-relaxed opacity-50">{number.scene}</CardDescription>
                         {reviewCount > 0 && (
                           <CardAction className="relative z-10">
                             <button
@@ -2308,11 +2307,8 @@ function WriteScreen({
                   )
                 }
                 return (
+                  // 쓰는 중인 넘버는 제목·장면 설명 없이 후기(단서)와 입력란만 보여 준다.
                   <Card key={number.id} id={`write-${number.id}`}>
-                    <CardHeader>
-                      <CardTitle className="text-base font-semibold">{numberName(number)}</CardTitle>
-                      <CardDescription className="leading-relaxed">{number.scene}</CardDescription>
-                    </CardHeader>
                     <CardContent className="flex flex-col gap-3">
                       {
                         <>

@@ -784,7 +784,7 @@ function ShowListScreen({
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       {/* 탐색 탭 첫 화면 맨 위는 화면 이름 대신 서비스 로고(워드마크)로 둔다. */}
       {/* 쉘의 화면 제목 스타일(25~32px)이 덮어써서 크기가 안 줄던 문제 → 일반 h1로 직접 크기를 준다. */}
-      <h1 className="px-1 text-lg leading-none font-black tracking-[-0.04em]">
+      <h1 className="px-1 text-[22px] leading-none font-black tracking-[-0.04em]">
         관극일기<span className="text-primary" aria-hidden>.</span>
       </h1>
       <section aria-labelledby="hot-title" className="flex flex-col gap-3">

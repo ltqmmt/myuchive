@@ -1365,7 +1365,7 @@ function NumberFlow({
 
 /** 자주 쓰여도 장면을 설명하지 않는 말 */
 const POINT_STOPWORDS = new Set(
-  "정말 너무 진짜 완전 그냥 그리고 그래서 하지만 근데 이번 오늘 그날 다시 계속 조금 약간 가장 제일 많이 처음 마지막 장면 넘버 공연 무대 배우 관극 후기 생각 느낌 부분 순간 정도 때문 하나 모두 같이 함께 보고 봤는데 봤다 했다 있었다 없었다 좋았다 좋았어요 있는 없는 하는 같은 이런 그런 저런 이건 그건 거기 여기 듯한 듯이 사람 회차 객석 소리".split(" "),
+  "정말 너무 진짜 완전 그냥 그리고 그래서 하지만 근데 이번 오늘 그날 다시 계속 조금 약간 가장 제일 많이 처음 마지막 장면 넘버 공연 무대 배우 관극 후기 생각 느낌 부분 순간 정도 때문 하나 모두 같이 함께 보고 봤는데 봤다 했다 있었다 없었다 좋았다 좋았어요 있는 없는 하는 같은 이런 그런 저런 이건 그건 거기 여기 듯한 듯이 사람 회차 객석 소리 먼저 양쪽 거두 바로 결국 이제 아직 별로 오히려".split(" "),
 )
 const POINT_SUFFIX = /(에서는|에서도|에서|으로|에게|까지|부터|처럼|보다|이랑|하고|이라|이고|이다|에는|에도|은|는|이|가|을|를|에|의|도|로|와|과|만|요)$/
 
@@ -1384,7 +1384,7 @@ function reviewPoint(show: Show, limit = 3) {
             !POINT_STOPWORDS.has(w) &&
             !show.title.replace(/\s/g, "").includes(w) &&
             !/\d/.test(w) &&
-            !/(다|면|세|고|서|게|지|요|죠)$/.test(w),
+            !/(다|면|세|고|서|게|지|요|죠|할|한|던|운)$/.test(w),
         ),
     )
     words.forEach((w) => {
@@ -1675,8 +1675,20 @@ function ShowDetailScreen({
   const [tab, setTab] = useState<"all" | "number">(isPlay ? "all" : "number")
   const [order, setOrder] = useState<"likes" | "bookmarks" | "recent">("likes")
   const [query, setQuery] = useState("")
-  // 키워드·검색을 고르면 그래프와 후기 목록을 그 말이 든 후기로 줄인다. 그래프 변화가 보이도록 스크롤은 하지 않는다.
-  const applyQuery = (q: string) => setQuery(q)
+  // 키워드·검색을 고르면 그래프와 후기 목록을 그 말이 든 후기로 줄이고, 걸러진 실제 후기가 보이도록 목록 머리까지 내려 준다.
+  const applyQuery = (q: string) => {
+    setQuery(q)
+    if (!q) return
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const sticky = stickyRef.current
+        const box = scrollBoxOf(sticky)
+        if (!sticky || !box) return
+        const top = box.getBoundingClientRect().top + parseFloat(getComputedStyle(box).paddingTop) + parseFloat(getComputedStyle(sticky).top)
+        box.scrollBy({ top: sticky.getBoundingClientRect().top - top, behavior: "smooth" })
+      }),
+    )
+  }
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
   // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
@@ -1730,7 +1742,16 @@ function ShowDetailScreen({
       )}
 
       {/* 관극 포인트(키워드)를 그래프 위에 둬서, 키워드를 고르면 바로 아래 그래프가 그 말이 든 후기 기준으로 바뀌는 게 보이게 한다. */}
-      <PointCloud show={show} query={query} onQuery={applyQuery} />
+      {/* 키워드는 지금 고른 막·출연진의 실제 후기에서 뽑는다(검색어로 거르기 전 기준). */}
+      <PointCloud
+        key={actTab + picked.join()}
+        show={{
+          ...show,
+          reviews: show.reviews.filter((r) => (isPlay || actIds.has(r.numberId)) && matchesCast(show, r, picked)),
+        }}
+        query={query}
+        onQuery={applyQuery}
+      />
       {!isPlay && (
         <div id="review-flow" className="flex flex-col gap-2">
           <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />

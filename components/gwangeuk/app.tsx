@@ -1679,7 +1679,7 @@ function ShowDetailScreen({
       {/* '관객 후기' 머리는 스크롤해도 위에 붙어 있고, 그래프에서 고른 넘버를 함께 보여 준다. */}
       <div
         ref={stickyRef}
-        className="sticky -top-3 z-20 -mx-5 flex flex-col gap-3 bg-background px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
+        className="sticky -top-3 z-20 -mx-5 flex flex-col gap-3 bg-background/76 backdrop-blur-[18px] backdrop-saturate-[1.8] px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold">관객 후기</h2>

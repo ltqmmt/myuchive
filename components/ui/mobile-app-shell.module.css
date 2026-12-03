@@ -108,9 +108,11 @@
 .toolbar .toolbarButton:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  /* 상단 제목 영역은 본문이 비치지 않도록 불투명하게 둔다(고정된 '관객 후기' 머리와 겹칠 때 지저분해서). */
+  /* 상단 제목 영역은 고르게 비치는 유리. 화면 안의 고정 머리('관객 후기')도 같은 값을 써서 한 장으로 이어 보이게 한다. */
   .toolbar {
-    background: var(--background);
+    background: color-mix(in oklab, var(--background) 76%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+    backdrop-filter: blur(18px) saturate(1.8);
   }
 
   .toolbar .toolbarButton,

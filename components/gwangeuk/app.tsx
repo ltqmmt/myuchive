@@ -368,7 +368,7 @@ function ShowSubScreen({
   const nav = useContext(NavCtx)
   const show = getShow(sub.showId)
   const review = sub.name === "review" ? show.reviews.find((r) => r.id === sub.reviewId) : undefined
-  const [focusId, setFocusId] = useState(review?.id)
+  const [focusId] = useState(review?.id)
   const thread = review ? threadOf(show, review) : []
   const isThread = thread.length > 1
   const number = show.numbers.find((n) => n.id === (review ? review.numberId : sub.name === "number" ? sub.numberId : ""))
@@ -400,10 +400,10 @@ function ShowSubScreen({
       }
     >
       <div className="flex flex-col gap-4 pt-2 pb-6 break-keep">
-        {review && (sub.name === "review" && sub.fromHome || isThread) && (
+        {review && sub.name === "review" && sub.fromHome && !isThread && (
           <div className="flex flex-col gap-1 px-1">
-            {sub.name === "review" && sub.fromHome && <p className="text-muted-foreground">{show.title}</p>}
-            {sub.name === "review" && sub.fromHome && number && (
+            <p className="text-muted-foreground">{show.title}</p>
+            {number && (
               // 넘버 제목은 크게, '전체 후기'는 같은 줄 오른쪽의 작은 링크로.
               <div className="flex items-baseline gap-3">
                 <h1 className="min-w-0 flex-1 truncate text-xl font-bold">{numberName(number)}</h1>
@@ -417,7 +417,6 @@ function ShowSubScreen({
                 </button>
               </div>
             )}
-            {isThread && <p className="text-muted-foreground">넘버 {thread.length}개로 이어지는 한 편의 후기예요. 위아래로 넘겨 보세요.</p>}
           </div>
         )}
         {review && !isThread && <ReviewCard review={review} show={show} store={store} plain />}
@@ -429,37 +428,50 @@ function ShowSubScreen({
           </div>
         )}
         {review && isThread && (
-          <ol className="flex flex-col">
-            {rows.map((n, i) => {
-              const r = thread.find((t) => t.numberId === n.id) ?? (isThread ? undefined : review)
-              const current = r?.id === focusId
-              return (
-                <li key={n.id} className={`relative flex gap-3 ${r ? "pb-4" : "pb-2"}`}>
-                  {i < rows.length - 1 && <span className="absolute top-4 bottom-0 left-[5px] w-px bg-border" aria-hidden />}
-                  <span
-                    className={`mt-1.5 shrink-0 rounded-full ${
-                      r ? "size-[11px] bg-primary" : "size-[11px] border-2 border-border bg-background"
-                    }`}
-                    aria-hidden
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <p className={r ? "font-semibold" : "text-sm text-muted-foreground"}>{numberName(n)}</p>
-                    {r && (
-                      <div id={`thread-${r.id}`} className={current ? "rounded-xl ring-2 ring-primary" : undefined}>
-                        <ReviewCard
-                          review={r}
-                          show={show}
-                          store={store}
-                          plain={current || !isThread}
-                          onBody={isThread ? () => setFocusId(r.id) : undefined}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
+          // 한 사람의 관극 후기 스레드: 작성자는 맨 위에 한 번만, 아래로 넘버별 글이 이어진다.
+          // 타임라인 점·선 대신 얇은 구분선만 두고, 처음 눌러 들어온 글은 옅은 배경으로만 짚어 준다.
+          <div className="flex flex-col">
+            <div className="flex items-center gap-3 px-1 pb-4">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-hidden
+                onClick={() => nav.openProfile(review.author)}
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-base font-bold text-muted-foreground"
+              >
+                {review.author.slice(0, 1)}
+              </button>
+              <div className="flex min-w-0 flex-col">
+                <button
+                  type="button"
+                  onClick={() => nav.openProfile(review.author)}
+                  aria-label={`${review.author}님 프로필 보기`}
+                  className="truncate text-left text-lg font-bold"
+                >
+                  {review.author}
+                </button>
+                <span className="text-sm text-muted-foreground">
+                  {show.title} · {review.watchedOn} 관람 · 넘버 {thread.length}개
+                </span>
+              </div>
+            </div>
+            <ol className="flex flex-col divide-y divide-border border-t border-border">
+              {rows.map((n) => {
+                const r = thread.find((t) => t.numberId === n.id)
+                if (!r) return null
+                const current = r.id === focusId
+                return (
+                  <li
+                    key={n.id}
+                    id={`thread-${r.id}`}
+                    className={`-mx-3 px-4 transition-colors ${current ? "rounded-2xl bg-muted/70" : ""}`}
+                  >
+                    <ReviewCard review={r} show={show} store={store} plain threadLabel={numberName(n)} />
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
         )}
         {sub.name === "number" && (
           <div className="flex flex-col">
@@ -872,9 +884,12 @@ function ReviewCard({
   plain,
   onBody,
   inProfile,
+  threadLabel,
 }: {
   /** 작성자 프로필 안에서는 아바타·이름·팔로우·성향을 반복하지 않는다 */
   inProfile?: boolean
+  /** 한 사람의 스레드 안에서 쓸 때: 작성자 줄 대신 이 넘버 제목을 맨 위에 둔다 */
+  threadLabel?: string
   /** 본문을 눌렀을 때의 동작. 없으면 후기 페이지로 이동한다 */
   onBody?: () => void
   review: AudienceReview
@@ -900,9 +915,13 @@ function ReviewCard({
     "flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums transition-colors hover:bg-muted motion-reduce:transition-none"
 
   return (
-    <article id={`review-${review.id}`} className="flex flex-col border-b border-border px-1 py-4">
+    <article
+      id={`review-${review.id}`}
+      className={`flex flex-col ${threadLabel ? "py-5" : "border-b border-border px-1 py-4"}`}
+    >
+      {threadLabel && <h2 className="text-base font-semibold">{threadLabel}</h2>}
       {/* 작성자 정보는 윗줄에 두고, 본문·버튼은 아바타 들여쓰기 없이 카드 폭을 다 쓴다. */}
-      <div className="flex items-center gap-2.5">
+      {!threadLabel && <div className="flex items-center gap-2.5">
       {inProfile ? null : (
         <button
           type="button"
@@ -940,7 +959,7 @@ function ReviewCard({
           </div>
         )}
         </div>
-      </div>
+      </div>}
         {(review.tone || review.source) && (
           <span className="mt-1 flex items-center gap-2">
             <ToneTag tone={review.tone} />

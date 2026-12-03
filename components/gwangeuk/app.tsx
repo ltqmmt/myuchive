@@ -1226,10 +1226,6 @@ function threadOf(show: Show, review: AudienceReview) {
 }
 
 /** 1막/2막 넘버를 점으로 보여주는 하이라이트 지도. 후기가 많을수록 크게 보인다. */
-/** 불호 표시색 (옅은 빨강) */
-const DISLIKE_COLOR = "oklch(0.75 0.13 22)"
-/** 정보 표시색 (회색) */
-const INFO_COLOR = "oklch(0.78 0 0)"
 
 type ToneTally = { like: number; info: number; dislike: number }
 
@@ -1274,25 +1270,18 @@ function NumberFlow({
   })
   const W = numbers.length * 10
   const H = 100
-  const max = Math.max(1, ...numbers.map((n) => {
+  const counts = numbers.map((n) => {
     const t = tally.get(n.id)!
     return t.like + t.info + t.dislike
-  }))
-  const y = (v: number) => H - (v / max) * (H - 6)
+  })
+  // 넘버당 후기 수가 적어 들쭉날쭉하므로 이웃 넘버와 평균(1:2:1)해 흐름을 부드럽게 한다.
+  const flow = counts.map((v, i) => ((counts[i - 1] ?? 0) + 2 * v + (counts[i + 1] ?? 0)) / 4)
+  const max = Math.max(0.0001, ...flow)
+  const y = (v: number) => H - (v / max) * (H - 8)
   // 양 끝은 바닥에서 시작하고 끝나게 해 흐름처럼 보이게 한다.
-  const xs = [0, ...numbers.map((_, i) => i * 10 + 5), W]
-  const stack = (keys: (keyof ToneTally)[]) =>
-    [0, ...numbers.map((n) => keys.reduce((sum, k) => sum + tally.get(n.id)![k], 0)), 0]
-  const layers = [
-    { lower: stack([]), upper: stack(["like"]), color: "var(--primary)" },
-    { lower: stack(["like"]), upper: stack(["like", "info"]), color: INFO_COLOR },
-    { lower: stack(["like", "info"]), upper: stack(["like", "info", "dislike"]), color: DISLIKE_COLOR },
-  ]
-  const area = (lower: number[], upper: number[]) => {
-    const top = smoothPath(xs.map((x, i) => [x, y(upper[i])]))
-    const bottom = smoothPath(xs.map((x, i) => [x, y(lower[i])]).reverse() as [number, number][])
-    return `${top}L${W},${y(lower[lower.length - 1])}${bottom.replace(/^M/, "L")}Z`
-  }
+  const pts: [number, number][] = [[0, H], ...flow.map((v, i): [number, number] => [i * 10 + 5, y(v)]), [W, H]]
+  const line = smoothPath(pts)
+  const fill = `${line}L${W},${H}L0,${H}Z`
   const acts = groupByAct(numbers)
   const actSpans = acts.map(({ act, numbers: ns }, i) => ({
     act,
@@ -1301,19 +1290,17 @@ function NumberFlow({
   }))
   return (
     <div className="flex flex-col gap-2 px-1">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">높을수록 사람들이 많이 이야기한 장면이에요.</p>
-        <p className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground" aria-hidden>
-          <span className="flex items-center gap-1"><span className="size-2 rounded-sm bg-primary" />호</span>
-          <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: INFO_COLOR }} />정보</span>
-          <span className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: DISLIKE_COLOR }} />불호</span>
-        </p>
-      </div>
+      <p className="text-xs text-muted-foreground">높을수록 사람들이 많이 이야기한 장면이에요.</p>
       <div className="relative h-28">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
-          {layers.map((l, i) => (
-            <path key={i} d={area(l.lower, l.upper)} fill={l.color} />
-          ))}
+          <defs>
+            <linearGradient id={`flow-${show.id}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--primary)" stopOpacity={0.45} />
+              <stop offset="1" stopColor="var(--primary)" stopOpacity={0.06} />
+            </linearGradient>
+          </defs>
+          <path d={fill} fill={`url(#flow-${show.id})`} />
+          <path d={line} fill="none" stroke="var(--primary)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {actSpans.slice(1).map((a) => (
             <line
               key={a.start}
@@ -1321,7 +1308,7 @@ function NumberFlow({
               x2={a.start * 10}
               y1={0}
               y2={H}
-              stroke="var(--background)"
+              stroke="var(--border)"
               strokeWidth={1.5}
               strokeDasharray="3 3"
               vectorEffect="non-scaling-stroke"

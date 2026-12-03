@@ -2221,7 +2221,7 @@ function WriteScreen({
           <section className="flex flex-col gap-3" aria-labelledby="saved-clue-title">
             <div className="flex flex-col gap-0.5 px-1">
               <h2 id="saved-clue-title" className="text-lg font-semibold">
-                북마크한 후기
+                북마크한 후기 {savedWhole.length}
               </h2>
               <p className="text-sm text-muted-foreground">연한 글을 읽고 떠오르는 장면을 적어 보세요. 쓰기 시작하면 사라져요.</p>
             </div>
@@ -2259,7 +2259,7 @@ function WriteScreen({
             onValueChange={(value) => value && setWriteTab(value as WriteTab)}
             aria-label="보기 방식"
           >
-            <ToggleGroupItem value="clues">북마크한 후기</ToggleGroupItem>
+            <ToggleGroupItem value="clues">북마크한 후기 {bookmarkedNumbers.length}</ToggleGroupItem>
             <ToggleGroupItem value="all">전체 순서</ToggleGroupItem>
           </ToggleGroup>
         )}

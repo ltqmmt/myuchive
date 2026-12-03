@@ -783,7 +783,7 @@ function ShowListScreen({
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       {/* 탐색 탭 첫 화면 맨 위는 화면 이름 대신 서비스 로고(워드마크)로 둔다. */}
-      <MobileScreenHeading className="text-[28px] leading-none font-black tracking-[-0.05em]">
+      <MobileScreenHeading className="text-[22px] leading-none font-black tracking-[-0.05em]">
         관극일기<span className="text-primary" aria-hidden>.</span>
       </MobileScreenHeading>
       <section aria-labelledby="hot-title" className="flex flex-col gap-3">

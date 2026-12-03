@@ -1680,7 +1680,7 @@ function ShowDetailScreen({
       {/* 후기 정렬 머리는 스크롤해도 위에 붙어 있고, 지금 보는 넘버를 함께 보여 준다. */}
       <div
         ref={stickyRef}
-        className="sticky -top-3 z-20 -mx-5 flex flex-col gap-3 bg-background/76 backdrop-blur-[18px] backdrop-saturate-[1.8] px-6 pt-2 pb-3 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
+        className="sticky -top-3 z-20 -mx-5 flex flex-col gap-2 bg-background/76 backdrop-blur-[18px] backdrop-saturate-[1.8] px-6 pt-3 pb-2.5 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
       >
         <ToggleGroup
           type="single"
@@ -1698,9 +1698,14 @@ function ShowDetailScreen({
         {sort === "number" && !isPlay && (
           // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 높이를 늘 잡아 둬서 머리 높이가 바뀌지 않는다.
           <div className="flex h-6 items-center justify-between gap-3">
-            <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
-              {currentNumber ? numberName(currentNumber) : ""}
-            </p>
+            {currentNumber ? (
+              <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
+                {numberName(currentNumber)}
+              </p>
+            ) : (
+              // 아직 붙기 전에는 빈 줄 대신 안내를 둬서 간격이 비어 보이지 않게 한다.
+              <p className="min-w-0 truncate text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
+            )}
             {currentNumber && (
               <button
                 type="button"

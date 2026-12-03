@@ -695,6 +695,68 @@ function TasteProfile() {
 
 /* ───────────── 탐색: 공연 목록 ───────────── */
 
+/**
+ * 마우스로도 가로 캐러셀을 끌어서 넘길 수 있게 한다(터치는 브라우저 기본 스와이프 그대로).
+ * 끄는 동안은 스냅을 잠깐 꺼서 손을 따라 움직이고, 놓으면 다시 켜서 가까운 카드에 맞춘다.
+ * 조금이라도 끌었으면 그 직후의 클릭(카드 열기)은 무시한다.
+ */
+function useMouseDragScroll(ref: React.RefObject<HTMLElement | null>) {
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
+  const end = () => {
+    const el = ref.current
+    if (!el || !drag.current) return
+    if (!drag.current.moved) {
+      drag.current = null
+      return
+    }
+    el.style.cursor = ""
+    // 끈 방향으로 가장 가까운 카드에 부드럽게 맞춘 뒤 스냅을 다시 켠다.
+    // (스냅을 먼저 켜면 브라우저가 원래 카드로 되돌려 버린다.)
+    const items = [...el.children] as HTMLElement[]
+    const base = items[0]?.offsetLeft ?? 0
+    const stops = items.map((c) => c.offsetLeft - base)
+    const dir = Math.sign(drag.current.left - el.scrollLeft) * -1
+    const cur = el.scrollLeft
+    let target = stops.reduce((best, x) => (Math.abs(x - cur) < Math.abs(best - cur) ? x : best), 0)
+    if (dir > 0) target = stops.find((x) => x > drag.current!.left + 1) ?? target
+    if (dir < 0) target = [...stops].reverse().find((x) => x < drag.current!.left - 1) ?? target
+    el.scrollTo({ left: Math.min(target, el.scrollWidth - el.clientWidth), behavior: "smooth" })
+    window.setTimeout(() => {
+      el.style.scrollSnapType = ""
+    }, 450)
+    setTimeout(() => (drag.current = null), 0)
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      const el = ref.current
+      if (e.pointerType !== "mouse" || !el) return
+      drag.current = { x: e.clientX, left: el.scrollLeft, moved: false }
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const el = ref.current
+      const d = drag.current
+      if (!el || !d || e.pointerType !== "mouse" || !(e.buttons & 1)) return
+      const dx = e.clientX - d.x
+      if (!d.moved && Math.abs(dx) < 4) return
+      if (!d.moved) {
+        d.moved = true
+        el.style.scrollSnapType = "none"
+        el.style.cursor = "grabbing"
+      }
+      el.scrollLeft = d.left - dx
+    },
+    onPointerUp: end,
+    onPointerLeave: end,
+    onClickCapture: (e: React.MouseEvent) => {
+      if (drag.current?.moved) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    },
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+  }
+}
+
 function ShowListScreen({
   store,
   onOpen,
@@ -710,6 +772,8 @@ function ShowListScreen({
 }) {
   const my = useContext(TasteCtx)
   const [kind, setKind] = useState<"all" | Show["kind"]>("all")
+  const carouselRef = useRef<HTMLUListElement>(null)
+  const dragScroll = useMouseDragScroll(carouselRef)
   // 첫 화면에서 바로 저장할 수 있게, 다른 관객이 많이 저장한 후기를 올려 둔다.
   // 화면의 1/3 정도만 차지하도록 가로로 넘기는 캐러셀로 보여 주고, 나머지는 공연 목록에 쓴다.
   const hot = shows
@@ -724,7 +788,9 @@ function ShowListScreen({
           다른 관객이 많이 저장한 순간
         </h2>
         <ul
-          className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] max-[340px]:-mx-3.5 max-[340px]:scroll-px-3.5 max-[340px]:px-3.5 [&::-webkit-scrollbar]:hidden"
+          ref={carouselRef}
+          {...dragScroll}
+          className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] max-[340px]:-mx-3.5 max-[340px]:scroll-px-3.5 max-[340px]:px-3.5 [&::-webkit-scrollbar]:hidden [@media(pointer:fine)]:cursor-grab"
           aria-label="많이 저장한 후기, 옆으로 넘겨 보세요"
         >
           {hot.map(({ show, review }) => (

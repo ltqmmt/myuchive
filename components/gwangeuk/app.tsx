@@ -2260,7 +2260,7 @@ function WriteScreen({
             aria-label="보기 방식"
           >
             <ToggleGroupItem value="clues">북마크한 후기 {bookmarkedNumbers.length}</ToggleGroupItem>
-            <ToggleGroupItem value="all">전체 순서</ToggleGroupItem>
+            <ToggleGroupItem value="all">넘버별</ToggleGroupItem>
           </ToggleGroup>
         )}
 
@@ -2274,36 +2274,35 @@ function WriteScreen({
                 const open = !!clue || text.length > 0 || opened.includes(number.id)
                 const reviewCount = show.reviews.filter((r) => r.numberId === number.id).length
                 if (!open) {
-                  // 아직 기록하지 않은 넘버는 비활성 카드로 두고, 카드를 누르면 기록 칸이 열린다.
+                  // 아직 기록하지 않은 넘버는 작은 제목 줄로만 두고, 옆의 + 버튼으로 기록 칸을 연다.
+                  // 기억이 흐릿하면 그 넘버의 다른 관객 후기로 바로 갈 수 있게 한다.
                   return (
-                    <Card
+                    <div
                       key={number.id}
                       id={`write-${number.id}`}
-                      className="relative bg-muted/50 shadow-none ring-0"
+                      className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3"
                     >
-                      <CardHeader>
-                        <CardTitle className="text-base font-semibold opacity-50">{numberName(number)}</CardTitle>
-                        {reviewCount > 0 && (
-                          <CardAction className="relative z-10">
-                            <button
-                              type="button"
-                              aria-label={`${number.title} 다른 관객 후기 ${reviewCount}개 보기`}
-                              onClick={() => nav.openNumber(show.id, number.id)}
-                              className="-mr-1 flex h-8 items-center gap-0.5 rounded-full px-2 text-sm font-medium text-primary tabular-nums active:opacity-70"
-                            >
-                              후기 {reviewCount}
-                              <ChevronRight className="size-4" strokeWidth={2} aria-hidden />
-                            </button>
-                          </CardAction>
-                        )}
-                      </CardHeader>
-                      <button
-                        type="button"
-                        aria-label={`${number.title} 기록하기`}
-                        onClick={() => enableNumber(number.id)}
-                        className="absolute inset-0 rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      />
-                    </Card>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-sm font-medium text-muted-foreground">{numberName(number)}</span>
+                        <button
+                          type="button"
+                          aria-label={`${number.title} 기록하기`}
+                          onClick={() => enableNumber(number.id)}
+                          className="grid size-7 shrink-0 place-items-center rounded-full bg-background text-foreground shadow-[0_0_0_1px_var(--border)]"
+                        >
+                          <Plus className="size-4" strokeWidth={2} aria-hidden />
+                        </button>
+                      </div>
+                      {reviewCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => nav.openNumber(show.id, number.id)}
+                          className="shrink-0 text-xs font-medium text-primary"
+                        >
+                          기억이 잘 안 난다면?
+                        </button>
+                      )}
+                    </div>
                   )
                 }
                 return (

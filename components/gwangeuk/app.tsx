@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Headphones, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SearchField } from "@/components/ui/search-field"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
@@ -907,13 +908,12 @@ function ReviewCard({
   const number = showNumber ? show.numbers.find((n) => n.id === review.numberId) : undefined
   const [peek, setPeek] = useState(false)
   const nav = useContext(NavCtx)
-  const threadCount = threadOf(show, review).length
   const my = useContext(TasteCtx)
   const reviewer = reviewerOf(review.author)
   const pct = reviewer ? matchPct(my, reviewer.vec) : null
   const open = () => (onBody ? onBody() : nav.openReview(show.id, review.id))
   const action =
-    "flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums transition-colors hover:bg-muted motion-reduce:transition-none"
+    "flex h-8 items-center gap-1 rounded-full px-1.5 text-sm tabular-nums transition-colors hover:bg-muted motion-reduce:transition-none"
 
   return (
     <article
@@ -921,53 +921,35 @@ function ReviewCard({
       className={`flex flex-col ${threadLabel ? "py-5" : "border-b border-border px-1 py-4"}`}
     >
       {threadLabel && <h2 className="text-base font-semibold">{threadLabel}</h2>}
-      {/* 작성자 정보는 윗줄에 두고, 본문·버튼은 아바타 들여쓰기 없이 카드 폭을 다 쓴다. */}
-      {!threadLabel && <div className="flex items-center gap-2.5">
-      {inProfile ? null : (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-hidden
-          onClick={() => nav.openProfile(review.author)}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground active:opacity-70"
-        >
-          {review.author.slice(0, 1)}
-        </button>
-      )}
-        <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          {inProfile ? (
-            <span className="text-sm text-muted-foreground">
-              {review.watchedOn} 관람
-            </span>
-          ) : (
+      {/* 작성자 줄: 작은 아바타·이름·일치율은 왼쪽, 관람일은 오른쪽 끝. 본문·버튼은 카드 폭을 다 쓴다. */}
+      {!threadLabel && (
+        <div className="flex items-center gap-2">
+          {!inProfile && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden
+              onClick={() => nav.openProfile(review.author)}
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
+            >
+              {review.author.slice(0, 1)}
+            </button>
+          )}
+          {!inProfile && (
             <button
               type="button"
               aria-label={`${review.author}님 프로필 보기`}
               onClick={() => nav.openProfile(review.author)}
-              className="truncate text-left font-bold active:opacity-70"
+              className="min-w-0 truncate text-left text-sm text-muted-foreground"
             >
               {review.author}
             </button>
           )}
-          {!inProfile && <span className="shrink-0 text-sm text-muted-foreground">· {review.watchedOn} 관람</span>}
+          {!inProfile && pct != null && <span className="shrink-0 text-xs font-medium text-primary">{pct}% 일치</span>}
+          {number && <span className="min-w-0 truncate text-xs text-muted-foreground">· {numberName(number)}</span>}
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{review.watchedOn} 관람</span>
         </div>
-        {/* 회차 배우는 공연 정보의 출연진 필터로 고르니 후기마다 반복하지 않는다. */}
-        {!inProfile && (number || pct != null) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            {pct != null && <span className="font-semibold text-primary">나와 {pct}% 비슷해요</span>}
-            {number && <Badge variant="secondary">{numberName(number)}</Badge>}
-          </div>
-        )}
-        </div>
-      </div>}
-        {(review.tone || review.source) && (
-          <span className="mt-1 flex items-center gap-2">
-            <ToneTag tone={review.tone} />
-            {review.source === "x" && <span className="text-xs text-muted-foreground">from X</span>}
-            {review.source === "sample" && <span className="text-xs text-muted-foreground">예시 후기</span>}
-          </span>
-        )}
+      )}
         {hidden && !peek ? (
           <button type="button" onClick={() => setPeek(true)} className="mt-2 text-left leading-relaxed text-muted-foreground">
             <span className="blur-sm select-none" aria-hidden>{review.body}</span>
@@ -985,12 +967,8 @@ function ReviewCard({
             {review.body}
           </button>
         )}
-        {!plain && !onBody && threadCount > 1 && (
-          <button type="button" onClick={open} className="mt-2 self-start text-sm font-medium text-primary">
-            관극 후기 이어 읽기 · 넘버 {threadCount}개 →
-          </button>
-        )}
-        <div className="mt-2 -ml-2 flex items-center gap-4">
+        {/* 아래 줄: 좋아요·북마크는 붙여 두고, 정보/호/불호와 출처는 오른쪽 끝에 작게. */}
+        <div className="mt-1.5 -ml-1.5 flex items-center gap-0.5">
           <button
             type="button"
             aria-pressed={liked}
@@ -1014,6 +992,11 @@ function ReviewCard({
             <Bookmark className="size-[18px]" strokeWidth={2} fill={bookmarked ? "currentColor" : "none"} aria-hidden />
             {bookmarks.toLocaleString("ko-KR")}
           </button>
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {review.source === "x" && <span className="text-xs text-muted-foreground">from X</span>}
+            {review.source === "sample" && <span className="text-xs text-muted-foreground">예시</span>}
+            <ToneTag tone={review.tone} />
+          </span>
         </div>
     </article>
   )
@@ -1106,6 +1089,51 @@ function ShowHeader({
         </button>
       </CardFooter>
     </Card>
+  )
+}
+
+/** 넘버 옆 헤드폰 버튼: 누르면 관련 유튜브 영상을 팝업으로 재생하고, 유튜브 앱/사이트로도 갈 수 있다. */
+function ListenButton({ number }: { number: Show["numbers"][number] }) {
+  const [open, setOpen] = useState(false)
+  const yt = number.youtube!
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${number.title} 영상으로 듣기`}
+        className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <Headphones className="size-4" strokeWidth={2} aria-hidden />
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="gap-3 p-4">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">{numberName(number)}</DialogTitle>
+            <DialogDescription className="text-sm">{yt.title}</DialogDescription>
+          </DialogHeader>
+          {open && (
+            <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+              <iframe
+                className="size-full"
+                src={`https://www.youtube-nocookie.com/embed/${yt.id}?autoplay=1&playsinline=1`}
+                title={yt.title}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          )}
+          <a
+            href={`https://www.youtube.com/watch?v=${yt.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex h-10 items-center justify-center rounded-full bg-muted text-sm font-medium"
+          >
+            YouTube에서 보기
+          </a>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -1512,6 +1540,7 @@ function NumberReviews({
             <h3 id={`explore-${number.id}`} className="scroll-mt-4 text-base font-semibold">
               {numberName(number)}
             </h3>
+            {number.youtube && <ListenButton number={number} />}
             {number.characters && (
               <button
                 type="button"

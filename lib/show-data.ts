@@ -11,6 +11,8 @@ export type MusicalNumber = {
   /** 이 넘버에 등장하는 인물(출처 표기 그대로). 있으면 제목 옆 토글로 보여준다. */
   characters?: string
   scene: string
+  /** 이 넘버를 들어 볼 수 있는 유튜브 영상(공식 MV·프레스콜·방송 무대 위주) */
+  youtube?: { id: string; title: string }
 }
 
 /** 정보(호불호 없는 사실 기록) / 호(좋았음) / 불호(아쉬웠음) */
@@ -210,6 +212,7 @@ const elisabeth: ShowSeed = {
     },
     {
       id: "el-1-7b",
+      youtube: { id: "KitAVWNdFvA", title: "노민우 - '마지막 춤' MV (EMK MUSICAL)" },
       order: 10,
       act: 1,
       code: "1-7b",
@@ -237,6 +240,7 @@ const elisabeth: ShowSeed = {
     },
     {
       id: "el-1-8b",
+      youtube: { id: "Mok6CAFYwNk", title: "이지혜 - '나는 나만의 것' MV (EMK MUSICAL)" },
       order: 13,
       act: 1,
       code: "1-8b",
@@ -542,6 +546,7 @@ const deathNote: ShowSeed = {
     },
     {
       id: "dn-2",
+      youtube: { id: "LVAiAzfuwbA", title: "박정윤 - 데스노트 (2025 DIMF 뮤지컬스타, 채널A)" },
       order: 2,
       title: "데스노트",
       scene: "사신 류크가 떨어뜨린 노트를 라이토가 줍고, 노트의 규칙을 알게 된다.",
@@ -601,6 +606,7 @@ const sweeneyTodd: ShowSeed = {
     },
     {
       id: "st-4",
+      youtube: { id: "we-T980NCko", title: "신성록·린아 - 프레스콜 'Epiphany'" },
       order: 4,
       title: "에피파니",
       scene: "복수의 기회를 놓친 토드가 분노를 터뜨리며 모든 사람을 향한 복수를 결심한다.",

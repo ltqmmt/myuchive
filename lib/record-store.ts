@@ -10,6 +10,8 @@ export type CustomEntry = {
   numberId: string
   text: string
   tone?: Tone
+  /** 저장(북마크)한 관객 후기를 보고 떠올려 쓴 감상이면 그 후기 id */
+  clueReviewId?: string
 }
 
 export type Draft = {

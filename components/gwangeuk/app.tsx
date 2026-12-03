@@ -53,6 +53,7 @@ import {
   toggleLike,
   updateCustomEntry,
   useRecordStore,
+  type CustomEntry,
   type StoreState,
 } from "@/lib/record-store"
 import {
@@ -2058,6 +2059,10 @@ function WriteScreen({
   onSaved: (recordId: string) => void
 }) {
   const draft = draftOf(store, show.id)
+  // 저장한 후기를 보고 쓴 감상은 '저장한 글로 떠올리기'에서 따로 보여 주고, 자유 감상 목록에서는 뺀다.
+  const freeEntries = draft.custom.filter((e) => !e.clueReviewId)
+  const numberIds = new Set(show.numbers.map((n) => n.id))
+  const savedWhole = show.reviews.filter((r) => store.bookmarks.includes(r.id) && !numberIds.has(r.numberId))
   const performance = findPerformance(show, draft.performanceId)
   const filled = filledNumbers(show, store)
   const canSave = draftHasText(draft)
@@ -2129,10 +2134,12 @@ function WriteScreen({
         <div className="flex flex-col gap-3 px-1">
           <h1 className="text-xl font-semibold">{show.title}</h1>
           <DateBlock show={show} performance={performance} />
-          <Progress
-            value={(filled / show.numbers.length) * 100}
-            aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
-          />
+          {show.numbers.length > 0 && (
+            <Progress
+              value={(filled / show.numbers.length) * 100}
+              aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
+            />
+          )}
         </div>
 
         <section className="flex flex-col gap-3" aria-labelledby="free-write-title">
@@ -2141,7 +2148,7 @@ function WriteScreen({
         </h2>
         {/* 쓴 감상이 없어도 빈 칸 하나를 열어 둔다. 첫 글자를 쓰는 순간 실제 감상으로 저장된다.
             첫 칸은 key를 고정해 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
-        {(draft.custom.length > 0 ? draft.custom : [{ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" }]).map((entry, index) => (
+        {(freeEntries.length > 0 ? freeEntries : [{ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" } as CustomEntry]).map((entry, index) => (
           <Card key={index === 0 ? "first" : entry.id}>
             <CardHeader>
               <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>
@@ -2200,13 +2207,53 @@ function WriteScreen({
           </Card>
         ))}
 
-        {draft.custom.length > 0 && (
+        {freeEntries.length > 0 && (
           <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
             <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
             감상 하나 더 쓰기
           </Button>
         )}
         </section>
+
+        {savedWhole.length > 0 && (
+          // 넘버에 묶이지 않은(연극 등) 저장한 후기를 단서로 보여 주고, 바로 아래에 내 기억을 적게 한다.
+          <section className="flex flex-col gap-3" aria-labelledby="saved-clue-title">
+            <div className="flex flex-col gap-0.5 px-1">
+              <h2 id="saved-clue-title" className="text-lg font-semibold">
+                저장한 글로 떠올리기
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                공연 전에 저장한 후기 {savedWhole.length}개예요. 읽고 떠오르는 장면을 적어 보세요.
+              </p>
+            </div>
+            {savedWhole.map((r) => {
+              const entry = draft.custom.find((e) => e.clueReviewId === r.id)
+              const entryId = () => entry?.id ?? (() => {
+                const id = addCustomEntry(show.id, WHOLE_SHOW)
+                updateCustomEntry(show.id, id, { clueReviewId: r.id })
+                return id
+              })()
+              return (
+                <Card key={r.id}>
+                  <CardContent className="flex flex-col gap-3">
+                    <blockquote className="border-l-2 border-primary/40 pl-3 text-sm leading-relaxed text-muted-foreground">
+                      {r.body}
+                      <footer className="mt-1 text-xs">— {r.author}</footer>
+                    </blockquote>
+                    <ToneToggle value={entry?.tone} label={`${r.author}님 글로 떠올린 감상`} onChange={(tone) => updateCustomEntry(show.id, entryId(), { tone })} />
+                    <Textarea
+                      aria-label={`${r.author}님 글을 보고 떠올린 내 감상`}
+                      placeholder="이 장면, 나는 어떻게 봤나요?"
+                      value={entry?.text ?? ""}
+                      onChange={(event) => updateCustomEntry(show.id, entryId(), { text: event.target.value })}
+                      className="min-h-24 resize-none leading-relaxed"
+                    />
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </section>
+        )}
 
         {hasClues && (
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">

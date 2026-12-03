@@ -1281,7 +1281,6 @@ function NumberFlow({
   }))
   return (
     <div className="flex flex-col gap-2 px-1">
-      <p className="text-xs text-muted-foreground">높을수록 사람들이 많이 이야기한 장면이에요.</p>
       <div className="relative h-28">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
           <defs>
@@ -1676,20 +1675,8 @@ function ShowDetailScreen({
   const [tab, setTab] = useState<"all" | "number">(isPlay ? "all" : "number")
   const [order, setOrder] = useState<"likes" | "bookmarks" | "recent">("likes")
   const [query, setQuery] = useState("")
-  // 키워드·검색을 고르면 목록을 그 말이 든 후기로 줄이고, 정렬 머리가 상단에 오도록 내려 준다.
-  const applyQuery = (q: string) => {
-    setQuery(q)
-    if (!q) return
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const sticky = stickyRef.current
-        const box = scrollBoxOf(sticky)
-        if (!sticky || !box) return
-        const top = box.getBoundingClientRect().top + parseFloat(getComputedStyle(box).paddingTop) + parseFloat(getComputedStyle(sticky).top)
-        box.scrollBy({ top: sticky.getBoundingClientRect().top - top, behavior: "smooth" })
-      }),
-    )
-  }
+  // 키워드·검색을 고르면 그래프와 후기 목록을 그 말이 든 후기로 줄인다. 그래프 변화가 보이도록 스크롤은 하지 않는다.
+  const applyQuery = (q: string) => setQuery(q)
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
   // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
@@ -1742,14 +1729,15 @@ function ShowDetailScreen({
         </div>
       )}
 
+      {/* 관극 포인트(키워드)를 그래프 위에 둬서, 키워드를 고르면 바로 아래 그래프가 그 말이 든 후기 기준으로 바뀌는 게 보이게 한다. */}
+      <PointCloud show={show} query={query} onQuery={applyQuery} />
       {!isPlay && (
         <div id="review-flow" className="flex flex-col gap-2">
           <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />
           <p className="px-1 text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
         </div>
       )}
-      {/* 관극 포인트는 후기에서 뽑은 것이라 그래프 바로 아래, 후기 목록 위에 둔다. */}
-      <PointCloud show={show} query={query} onQuery={applyQuery} />
+
 
       {/* 후기 정렬 머리는 스크롤해도 위에 붙어 있고, 지금 보는 넘버를 함께 보여 준다. */}
       <div

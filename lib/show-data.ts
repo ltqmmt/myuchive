@@ -23,8 +23,8 @@ export type AudienceReview = {
   /** 관람일 MM.DD */
   watchedOn: string
   body: string
-  /** 후기 출처. "x"면 X(트위터)에서 가져온 글로 작게 표시한다. 없으면 이 앱에 쓴 후기. */
-  source?: "x"
+  /** 후기 출처. "x"면 X(트위터)에서 가져온 글, "sample"이면 화면 확인용으로 만든 예시 글. 둘 다 작게 표시한다. */
+  source?: "x" | "sample"
   tone?: Tone
   /** 어느 시즌의 후기인지. 없으면 가장 최근 시즌 */
   seasonId?: string
@@ -654,7 +654,26 @@ const intraMuros: ShowSeed = {
     },
   ],
   numbers: [],
-  reviews: [],
+  // 화면 확인용 예시 후기. 실제 관객 글이 아니며 화면에 '예시 후기'로 표시된다.
+  // 공개된 작품 정보(교도소 연극 수업, 키네틱 조명, 바닥 라인 조명, 120분, 17세 이상)만 바탕으로 썼고 배우 평가는 넣지 않았다.
+  reviews: [
+    { id: "im-r1", numberId: WHOLE_SHOW, author: "교도소가침실", watchedOn: "11.12", tone: "info", source: "sample", body: "무대가 거의 비어 있고 의자 몇 개가 전부다. 천장의 키네틱 조명이 내려오고 올라가면서 교도소가 되었다가 집이 되었다가 한다. 조명이 공간을 다 만든다." },
+    { id: "im-r2", numberId: WHOLE_SHOW, author: "블랙석", watchedOn: "11.14", tone: "like", source: "sample", body: "연극 수업 첫날 장면에서 객석을 수감자 쪽으로 대하는 순간이 있다. 나도 수업을 듣는 사람이 된 느낌이라 첫 10분부터 빨려 들어갔다." },
+    { id: "im-r3", numberId: WHOLE_SHOW, author: "앙쥬의축제", watchedOn: "11.15", tone: "like", source: "sample", body: "앙쥬의 과거 회상에서 축제 장면이 나올 때 키네틱 조명이 전구 줄처럼 늘어진다. 밝은데 슬픈 장면이라 조명이 더 아프게 느껴졌다." },
+    { id: "im-r4", numberId: WHOLE_SHOW, author: "중극장블랙", watchedOn: "11.16", tone: "info", source: "sample", body: "바닥을 가로지르는 라인 조명이 인물 사이의 거리를 보여 준다. 두 사람 사이 선이 끊길 때 대사보다 먼저 관계가 바뀐 게 보인다. 1층 뒷줄이나 2층이면 바닥 선이 잘 보인다." },
+    { id: "im-r5", numberId: WHOLE_SHOW, author: "케빈편", watchedOn: "11.18", tone: "like", source: "sample", body: "케빈이 처음엔 수업을 비웃다가 조금씩 대사를 따라 하는 과정이 좋았다. 웃기다가 갑자기 조용해지는 장면 전환이 많다." },
+    { id: "im-r6", numberId: WHOLE_SHOW, author: "의자다섯개", watchedOn: "11.19", tone: "info", source: "sample", body: "의자 배치가 장면마다 바뀌는데 그게 곧 공간 전환이다. 의자 위치를 기억해 두면 지금이 현재인지 과거인지 헷갈리지 않는다." },
+    { id: "im-r7", numberId: WHOLE_SHOW, author: "극중극러버", watchedOn: "11.20", tone: "like", source: "sample", body: "극중극 구조라 수업에서 연기하는 장면과 실제 과거가 겹친다. 어느 순간 연습이 아니라 진짜 고백이 되는데, 그 경계가 무너지는 장면에서 소름." },
+    { id: "im-r8", numberId: WHOLE_SHOW, author: "두시간", watchedOn: "11.21", tone: "dislike", source: "sample", body: "120분 인터미션 없이 가는데 중반에 수업 장면이 반복되는 구간이 조금 길게 느껴졌다. 후반 몰입은 좋았지만 중간 템포는 아쉬움." },
+    { id: "im-r9", numberId: WHOLE_SHOW, author: "블랙석", watchedOn: "11.22", tone: "info", source: "sample", body: "17세 이상 관람가. 과거 이야기가 꽤 무거운 편이라 관람 전에 줄거리 정도는 알고 가면 좋겠다." },
+    { id: "im-r10", numberId: WHOLE_SHOW, author: "리샤르의수업", watchedOn: "11.23", tone: "like", source: "sample", body: "리샤르가 수업을 이끄는 장면들이 극의 리듬을 잡는다. 대사가 많은 인물인데 수업 장면마다 객석을 향해 말하는 시선이 있어서 계속 집중하게 된다." },
+    { id: "im-r11", numberId: WHOLE_SHOW, author: "쟌느쪽좌석", watchedOn: "11.25", tone: "info", source: "sample", body: "알리스와 쟌느가 교도소 밖 사람으로 등장하는데, 과거 장면에서는 다른 인물을 연기하기도 한다. 소품과 의상이 바뀌는 걸 보면 지금 누구를 연기하는지 알기 쉽다." },
+    { id: "im-r12", numberId: WHOLE_SHOW, author: "교도소가침실", watchedOn: "11.26", tone: "like", source: "sample", body: "두 번째 관극. 처음엔 놓쳤던 복선이 첫 수업 대사에 다 있었다. 재관람하면 앙쥬가 처음 한 말이 다르게 들린다." },
+    { id: "im-r13", numberId: WHOLE_SHOW, author: "조명파", watchedOn: "11.27", tone: "like", source: "sample", body: "키네틱 조명이 교도소 창살처럼 일렬로 내려오는 장면이 있다. 포스터의 빛줄기가 무대에서 그대로 재현되는 순간이라 반가웠다." },
+    { id: "im-r14", numberId: WHOLE_SHOW, author: "시야러", watchedOn: "11.28", tone: "dislike", source: "sample", body: "1층 앞쪽 사이드는 천장 조명 변화가 잘 안 보인다. 이 작품은 조명이 공간을 다 만드니까 가운데 블록이나 조금 뒤를 추천." },
+    { id: "im-r15", numberId: WHOLE_SHOW, author: "앙쥬의축제", watchedOn: "11.30", tone: "like", source: "sample", body: "마지막 수업 장면에서 앙쥬가 과거를 마주하는데, 조명이 처음 장면과 같은 위치로 돌아온다. 처음과 끝이 이어지는 구조라 여운이 길다." },
+    { id: "im-r16", numberId: WHOLE_SHOW, author: "케빈편", watchedOn: "12.01", tone: "info", source: "sample", body: "공연장이 신당역 근처라 끝나고 지하철까지 가깝다. 커튼콜 촬영 가능 여부는 회차마다 공지를 확인하자." },
+  ],
 }
 
 function hash(text: string) {

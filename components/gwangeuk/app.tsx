@@ -793,6 +793,7 @@ function HotReviewSlide({
       <p className="truncate text-sm font-semibold text-muted-foreground">
         {show.title} · {numberLabel(show, review.numberId)}
         {review.source === "x" && <span className="font-normal"> · from X</span>}
+        {review.source === "sample" && <span className="font-normal"> · 예시</span>}
       </p>
       <button
         type="button"
@@ -939,10 +940,11 @@ function ReviewCard({
         )}
         </div>
       </div>
-        {(review.tone || review.source === "x") && (
+        {(review.tone || review.source) && (
           <span className="mt-1 flex items-center gap-2">
             <ToneTag tone={review.tone} />
             {review.source === "x" && <span className="text-xs text-muted-foreground">from X</span>}
+            {review.source === "sample" && <span className="text-xs text-muted-foreground">예시 후기</span>}
           </span>
         )}
         {hidden && !peek ? (

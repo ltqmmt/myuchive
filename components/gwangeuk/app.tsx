@@ -819,7 +819,7 @@ function HotReviewSlide({
             toggleBookmark(review.id)
             if (!bookmarked) nav.onSaved()
           }}
-          className={`relative z-10 -mr-2 flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums active:scale-95 ${bookmarked ? "text-primary" : "text-muted-foreground"}`}
+          className={`relative z-10 -mr-2 flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums ${bookmarked ? "text-primary" : "text-muted-foreground"}`}
         >
           <Bookmark className="size-[18px]" strokeWidth={2} fill={bookmarked ? "currentColor" : "none"} aria-hidden />
           {bookmarks.toLocaleString("ko-KR")}
@@ -894,10 +894,9 @@ function ReviewCard({
   const my = useContext(TasteCtx)
   const reviewer = reviewerOf(review.author)
   const pct = reviewer ? matchPct(my, reviewer.vec) : null
-  const following = store.follows.includes(review.author)
   const open = () => (onBody ? onBody() : nav.openReview(show.id, review.id))
   const action =
-    "flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums transition-colors hover:bg-muted active:scale-95 motion-reduce:transition-none"
+    "flex h-9 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums transition-colors hover:bg-muted motion-reduce:transition-none"
 
   return (
     <article id={`review-${review.id}`} className="flex flex-col border-b border-border px-1 py-4">
@@ -940,16 +939,6 @@ function ReviewCard({
           </div>
         )}
         </div>
-          {!inProfile && <Button
-            variant={following ? "secondary" : "outline"}
-            size="xs"
-            className="shrink-0"
-            aria-pressed={following}
-            aria-label={following ? `${review.author} 팔로우 취소` : `${review.author} 팔로우`}
-            onClick={() => toggleFollow(review.author)}
-          >
-            {following ? "팔로잉" : "팔로우"}
-          </Button>}
       </div>
         {(review.tone || review.source === "x") && (
           <span className="mt-1 flex items-center gap-2">
@@ -1284,6 +1273,14 @@ function NumberFlow({
   const pts: [number, number][] = [[0, H], ...flow.map((v, i): [number, number] => [i * 10 + 5, y(v)]), [W, H]]
   const line = smoothPath(pts)
   const fill = `${line}L${W},${H}L0,${H}Z`
+  // 움직이는 세로선: 손가락/마우스가 올라간 넘버, 없으면 지금 보는 넘버, 그것도 없으면 맨 왼쪽.
+  const [hover, setHover] = useState<number | null>(null)
+  const selectedIndex = numbers.findIndex((n) => n.id === selected)
+  const at = hover ?? (selectedIndex >= 0 ? selectedIndex : 0)
+  const indexAt = (clientX: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    return Math.min(numbers.length - 1, Math.max(0, Math.floor(((clientX - r.left) / r.width) * numbers.length)))
+  }
   const acts = groupByAct(numbers)
   const actSpans = acts.map(({ act, numbers: ns }, i) => ({
     act,
@@ -1317,7 +1314,25 @@ function NumberFlow({
             />
           ))}
         </svg>
-        <div className="absolute inset-0 flex" role="group" aria-label="넘버별 후기 수">
+        <span
+          className="pointer-events-none absolute inset-y-0 w-px bg-foreground/70 transition-[left] duration-200 ease-out"
+          style={{ left: `${((at + 0.5) / numbers.length) * 100}%` }}
+          aria-hidden
+        >
+          <span
+            className="absolute left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-primary transition-[top] duration-200 ease-out"
+            style={{ top: `${(y(flow[at] ?? 0) / H) * 100}%` }}
+          />
+        </span>
+        <div
+          className="absolute inset-0 flex touch-pan-y"
+          role="group"
+          aria-label="넘버별 후기 수"
+          onPointerMove={(e) => setHover(indexAt(e.clientX, e.currentTarget))}
+          onPointerDown={(e) => setHover(indexAt(e.clientX, e.currentTarget))}
+          onPointerLeave={() => setHover(null)}
+          onPointerCancel={() => setHover(null)}
+        >
           {numbers.map((n) => {
             const t = tally.get(n.id)!
             const c = t.like + t.info + t.dislike
@@ -1329,7 +1344,7 @@ function NumberFlow({
                 aria-label={`${numberName(n)}, 후기 ${c}개, 호 ${t.like}개, 정보 ${t.info}개, 불호 ${t.dislike}개${wishes.includes(n.id) ? ", 기대 넘버" : ""}`}
                 aria-pressed={selected === n.id}
                 onClick={() => onSelect(n.id)}
-                className={`h-full flex-1 active:bg-foreground/5 ${selected === n.id ? "bg-foreground/10" : ""}`}
+                className="h-full flex-1"
               />
             )
           })}
@@ -1844,7 +1859,7 @@ const TONES: { value: Tone; label: string; on: string; dot: string; text: string
 
 /** 정보/호/불호 토글. 같은 쪽을 다시 누르면 선택이 풀린다. */
 function ToneToggle({ value, label, onChange }: { value?: Tone; label: string; onChange: (tone: Tone | undefined) => void }) {
-  const base = "flex h-9 flex-1 items-center justify-center rounded-full border text-sm font-semibold transition-colors active:scale-[0.98]"
+  const base = "flex h-9 flex-1 items-center justify-center rounded-full border text-sm font-semibold transition-colors"
   return (
     <div role="group" aria-label={`${label} 성격`} className="flex gap-2">
       {TONES.map((t) => (

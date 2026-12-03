@@ -95,6 +95,12 @@
   --corner-shape: var(--corner-shape);
   --text-icon-size: var(--text-icon-size);
   --site-header-height: var(--site-header-height);
+  @keyframes point-float {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(2px, -4px); }
+    50% { transform: translate(-2px, -1px); }
+    75% { transform: translate(1px, 3px); }
+  }
   @keyframes gallery-card-enter {
   from {
     opacity: 0;

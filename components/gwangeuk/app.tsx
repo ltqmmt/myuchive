@@ -30,6 +30,7 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { SearchField } from "@/components/ui/search-field"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { SuccessMark } from "@/components/ui/success-mark"
 import { Textarea } from "@/components/ui/textarea"
@@ -999,6 +1000,8 @@ function ReviewCard({
 
 function ShowHeader({
   show,
+  query,
+  onQuery,
   seasons,
   onSeason,
   picked,
@@ -1009,6 +1012,8 @@ function ShowHeader({
   wishCount,
 }: {
   show: Show
+  query: string
+  onQuery: (q: string) => void
   seasons: Season[]
   onSeason: (seasonId: string) => void
   picked: string[]
@@ -1064,7 +1069,7 @@ function ShowHeader({
         </CardContent>
       )}
       <CardContent className="flex flex-col gap-5">
-        <ReviewPoint show={show} />
+        <PointCloud show={show} query={query} onQuery={onQuery} />
         {roles.length > 0 && (
           // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
           <div className="flex flex-col gap-2">
@@ -1379,7 +1384,7 @@ const POINT_STOPWORDS = new Set(
 const POINT_SUFFIX = /(에서는|에서도|에서|으로|에게|까지|부터|처럼|보다|이랑|하고|이라|이고|이다|에는|에도|은|는|이|가|을|를|에|의|도|로|와|과|만|요)$/
 
 /** 후기 본문에서 많은 사람이 쓴 낱말을 세어, 주목할 만한 포인트 한 줄을 만든다. */
-function reviewPoint(show: Show) {
+function reviewPoint(show: Show, limit = 3) {
   const docFreq = new Map<string, Set<string>>()
   for (const r of show.reviews) {
     const words = new Set(
@@ -1404,7 +1409,7 @@ function reviewPoint(show: Show) {
   const keywords = [...docFreq.entries()]
     .filter(([, ids]) => ids.size >= 2)
     .sort((a, b) => b[1].size - a[1].size)
-    .slice(0, 3)
+    .slice(0, limit)
   if (!keywords.length) return null
   // 첫 키워드가 가장 많이 나온 넘버
   const ids = keywords[0][1]
@@ -1415,23 +1420,61 @@ function reviewPoint(show: Show) {
   return { keywords: keywords.map(([w, s]) => ({ word: w, count: s.size })), number }
 }
 
-function ReviewPoint({ show }: { show: Show }) {
-  const point = reviewPoint(show)
-  if (!point) return null
+/**
+ * 관극 포인트: 후기에서 많이 나온 낱말을 둥둥 떠다니는 키워드로 보여 준다.
+ * 키워드를 누르거나 검색하면 그 말이 들어간 후기만 아래 목록에 남는다.
+ */
+function PointCloud({ show, query, onQuery }: { show: Show; query: string; onQuery: (q: string) => void }) {
+  const point = reviewPoint(show, 8)
+  const [draft, setDraft] = useState("")
+  const max = point ? Math.max(...point.keywords.map((k) => k.count)) : 1
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg bg-muted p-3">
-      <span className="text-xs font-medium text-muted-foreground">관극일기가 파악한 주목할 만한 포인트예요</span>
-      <p className="text-base leading-snug font-medium">
-        {point.keywords.map((k, i) => (
-          <span key={k.word}>
-            {i > 0 && "·"}‘{k.word}’
-          </span>
-        ))}{" "}
-        이야기가 많아요{point.number ? `. 특히 ${numberName(point.number)}에서 자주 나와요.` : "."}
-      </p>
-      <span className="text-xs text-muted-foreground">
-        후기 {show.reviews.length}개 중 {point.keywords.map((k) => `${k.word} ${k.count}`).join(" · ")}
-      </span>
+    <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
+      <span className="text-sm font-semibold">관극 포인트</span>
+      {point && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-2.5 py-1">
+          {point.keywords.map((k, i) => {
+            const on = query === k.word
+            const weight = k.count / max
+            return (
+              <button
+                key={k.word}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onQuery(on ? "" : k.word)}
+                className={`rounded-full px-3 py-1 font-semibold motion-safe:animate-[point-float_6s_ease-in-out_infinite] ${
+                  on ? "bg-primary text-primary-foreground" : "bg-background text-foreground"
+                }`}
+                style={{
+                  fontSize: `${13 + Math.round(weight * 6)}px`,
+                  opacity: on ? 1 : 0.55 + weight * 0.45,
+                  animationDelay: `${-(i * 0.9)}s`,
+                  animationDuration: `${5 + (i % 3)}s`,
+                }}
+              >
+                {k.word}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          onQuery(draft.trim())
+        }}
+      >
+        <SearchField
+          value={draft}
+          onValueChange={(v) => {
+            setDraft(v)
+            if (!v) onQuery("")
+          }}
+          placeholder="후기에서 찾고 싶은 말 (예: 조명, 시야)"
+          aria-label="후기 검색"
+          className="bg-background"
+        />
+      </form>
     </div>
   )
 }
@@ -1477,6 +1520,7 @@ function FlatReviews({
 }
 
 function NumberReviews({
+  order,
   focusReviewId,
   number,
   show,
@@ -1485,6 +1529,7 @@ function NumberReviews({
   wished,
   onWish,
 }: {
+  order: SortKey
   focusReviewId?: string | null
   number: Show["numbers"][number]
   show: Show
@@ -1495,7 +1540,7 @@ function NumberReviews({
 }) {
   const list = sortReviews(
     show.reviews.filter((review) => review.numberId === number.id),
-    "likes",
+    order,
     store,
   )
   const nav = useContext(NavCtx)
@@ -1627,7 +1672,7 @@ function ShowDetailScreen({
   // 그래프에서 넘버를 누르면 넘버순·전체 막으로 바꾸고, 그 넘버 후기가 고정된 머리 바로 아래 오도록 스크롤한다.
   // 목록을 그 넘버만으로 자르지 않아서 앞뒤 넘버 후기도 위아래로 그대로 넘겨 볼 수 있다.
   const jumpToNumber = (numberId: string) => {
-    setSort("number")
+    setTab("number")
     setActTab("all")
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -1654,7 +1699,24 @@ function ShowDetailScreen({
     )
   }
   const isPlay = show.kind === "연극"
-  const [sort, setSort] = useState<SortKey>(isPlay ? "likes" : "number")
+  // 후기 탭(전체/넘버순)과 정렬(좋아요·북마크·최신)은 따로 둔다. 연극은 넘버가 없어 전체만.
+  const [tab, setTab] = useState<"all" | "number">(isPlay ? "all" : "number")
+  const [order, setOrder] = useState<"likes" | "bookmarks" | "recent">("likes")
+  const [query, setQuery] = useState("")
+  // 키워드·검색을 고르면 목록을 그 말이 든 후기로 줄이고, 정렬 머리가 상단에 오도록 내려 준다.
+  const applyQuery = (q: string) => {
+    setQuery(q)
+    if (!q) return
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const sticky = stickyRef.current
+        const box = scrollBoxOf(sticky)
+        if (!sticky || !box) return
+        const top = box.getBoundingClientRect().top + parseFloat(getComputedStyle(box).paddingTop) + parseFloat(getComputedStyle(sticky).top)
+        box.scrollBy({ top: sticky.getBoundingClientRect().top - top, behavior: "smooth" })
+      }),
+    )
+  }
   const [picked, setPicked] = useState<string[]>([])
   const [actTab, setActTab] = useState<"all" | "1" | "2">("all")
   // 스포일러 가리기 토글은 뺐다. 후기는 늘 그대로 보인다.
@@ -1665,14 +1727,21 @@ function ShowDetailScreen({
   const actIds = new Set(actNumbers.map((n) => n.id))
   const view: Show = {
     ...show,
-    reviews: show.reviews.filter((r) => (isPlay || actIds.has(r.numberId)) && matchesCast(show, r, picked)),
+    reviews: show.reviews.filter(
+      (r) =>
+        (isPlay || actIds.has(r.numberId)) &&
+        matchesCast(show, r, picked) &&
+        (!query || r.body.toLowerCase().includes(query.toLowerCase())),
+    ),
   }
-  const numbers = picked.length > 0 ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
+  const numbers = picked.length > 0 || query ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
 
   return (
     <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
+        query={query}
+        onQuery={applyQuery}
         seasons={baseShow.seasons ?? []}
         onSeason={(id) => {
           setSeasonId(id)
@@ -1714,20 +1783,58 @@ function ShowDetailScreen({
         ref={stickyRef}
         className="sticky -top-3 z-20 -mx-5 flex flex-col gap-2 bg-background/76 backdrop-blur-[18px] backdrop-saturate-[1.8] px-6 pt-3 pb-2.5 shadow-[0_1px_0_var(--border)] max-[340px]:-mx-3.5 max-[340px]:px-4.5"
       >
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={sort}
-          onValueChange={(value) => value && setSort(value as SortKey)}
-          aria-label="후기 정렬"
-          className="flex-wrap"
-        >
-          {!isPlay && <ToggleGroupItem value="number">넘버순</ToggleGroupItem>}
-          <ToggleGroupItem value="likes">좋아요순</ToggleGroupItem>
-          <ToggleGroupItem value="bookmarks">북마크순</ToggleGroupItem>
-          <ToggleGroupItem value="recent">최신순</ToggleGroupItem>
-        </ToggleGroup>
-        {sort === "number" && currentNumber && (
+        <div className="flex items-center justify-between gap-3">
+          {isPlay ? (
+            <span className="text-base font-semibold">전체 후기</span>
+          ) : (
+            <div role="tablist" aria-label="후기 보기" className="flex gap-4">
+              {(
+                [
+                  ["all", "전체 후기"],
+                  ["number", "넘버순"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === value}
+                  onClick={() => setTab(value)}
+                  className={`border-b-2 pb-1 text-base font-semibold ${
+                    tab === value ? "border-foreground text-foreground" : "border-transparent text-muted-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <Select value={order} onValueChange={(v) => setOrder(v as typeof order)}>
+            <SelectTrigger size="sm" className="border-0 px-2 text-sm" aria-label="후기 정렬">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="likes">좋아요순</SelectItem>
+              <SelectItem value="bookmarks">북마크순</SelectItem>
+              <SelectItem value="recent">최신순</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {query && (
+          <div className="flex items-center gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={`'${query}' 검색 해제`}
+              className="flex h-7 items-center gap-1 rounded-full bg-primary/10 px-3 font-medium text-primary"
+            >
+              ‘{query}’
+              <X className="size-3.5" strokeWidth={2} aria-hidden />
+            </button>
+            <span className="text-muted-foreground">후기 {view.reviews.length}개</span>
+          </div>
+        )}
+        {tab === "number" && currentNumber && (
           // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 머리가 위에 붙었을 때만 나타난다.
           <div className="flex h-6 items-center justify-between gap-3">
             <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
@@ -1747,13 +1854,17 @@ function ShowDetailScreen({
         )}
       </div>
 
-      {sort === "number" ? (
+      {query && view.reviews.length === 0 && (
+        <p className="px-1 py-6 text-center text-muted-foreground">‘{query}’이(가) 들어간 후기가 없어요.</p>
+      )}
+      {tab === "number" ? (
         groupByAct(numbers).map(({ act, numbers }) => (
           <div key={act ?? "all"} className="flex flex-col gap-6">
             {act && actTab === "all" && <ActHeading act={act} />}
             {numbers.map((number) => (
               <NumberReviews
                 key={number.id}
+                order={order}
                 focusReviewId={focusReviewId}
                 number={number}
                 show={view}
@@ -1767,10 +1878,10 @@ function ShowDetailScreen({
         ))
       ) : (
         <FlatReviews
-          key={sort + picked.join() + actTab}
+          key={order + picked.join() + actTab + query}
           show={view}
           store={store}
-          sort={sort}
+          sort={order}
           hidden={spoiler}
           focusReviewId={focusReviewId}
         />

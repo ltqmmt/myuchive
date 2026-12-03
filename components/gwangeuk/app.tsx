@@ -2060,6 +2060,7 @@ function WriteScreen({
 }) {
   const draft = draftOf(store, show.id)
   // 저장한 후기를 보고 쓴 감상은 '저장한 글로 떠올리기'에서 따로 보여 주고, 자유 감상 목록에서는 뺀다.
+  const isPlay = show.kind === "연극"
   const freeEntries = draft.custom.filter((e) => !e.clueReviewId)
   const numberIds = new Set(show.numbers.map((n) => n.id))
   const savedWhole = show.reviews.filter((r) => store.bookmarks.includes(r.id) && !numberIds.has(r.numberId))
@@ -2074,7 +2075,6 @@ function WriteScreen({
   const [writeTab, setWriteTab] = useState<WriteTab>(hasClues ? "clues" : "all")
   const [focusId, setFocusId] = useState<string | null>(null)
   const [opened, setOpened] = useState<string[]>([])
-  const clueDone = bookmarkedNumbers.filter((n) => (draft.texts[n.id] ?? "").trim()).length
   const visibleNumbers = writeTab === "clues" && hasClues ? bookmarkedNumbers : show.numbers
   const nav = useContext(NavCtx)
   const enableNumber = (numberId: string) => {
@@ -2150,8 +2150,9 @@ function WriteScreen({
             첫 칸은 key를 고정해 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
         {(freeEntries.length > 0 ? freeEntries : [{ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" } as CustomEntry]).map((entry, index) => (
           <Card key={index === 0 ? "first" : entry.id}>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>
+            {/* 연극은 넘버 선택이 없어 '내 감상 N' 제목도 두지 않는다. */}
+            {(!isPlay || entry.id !== NEW_ENTRY) && <CardHeader>
+              {!isPlay && <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>}
               {entry.id !== NEW_ENTRY && <CardAction>
                 <Button
                   variant="ghost"
@@ -2163,7 +2164,7 @@ function WriteScreen({
                   <Trash2 strokeWidth={2} aria-hidden />
                 </Button>
               </CardAction>}
-            </CardHeader>
+            </CardHeader>}
             <CardContent className="flex flex-col gap-3">
               {show.numbers.length > 0 && <Select
                 value={entry.numberId}
@@ -2220,11 +2221,9 @@ function WriteScreen({
           <section className="flex flex-col gap-3" aria-labelledby="saved-clue-title">
             <div className="flex flex-col gap-0.5 px-1">
               <h2 id="saved-clue-title" className="text-lg font-semibold">
-                저장한 글로 떠올리기
+                북마크한 후기
               </h2>
-              <p className="text-sm text-muted-foreground">
-                공연 전에 저장한 후기 {savedWhole.length}개예요. 읽고 떠오르는 장면을 적어 보세요.
-              </p>
+              <p className="text-sm text-muted-foreground">연한 글을 읽고 떠오르는 장면을 적어 보세요. 쓰기 시작하면 사라져요.</p>
             </div>
             {savedWhole.map((r) => {
               const entry = draft.custom.find((e) => e.clueReviewId === r.id)
@@ -2236,17 +2235,13 @@ function WriteScreen({
               return (
                 <Card key={r.id}>
                   <CardContent className="flex flex-col gap-3">
-                    <blockquote className="border-l-2 border-primary/40 pl-3 text-sm leading-relaxed text-muted-foreground">
-                      {r.body}
-                      <footer className="mt-1 text-xs">— {r.author}</footer>
-                    </blockquote>
                     <ToneToggle value={entry?.tone} label={`${r.author}님 글로 떠올린 감상`} onChange={(tone) => updateCustomEntry(show.id, entryId(), { tone })} />
-                    <Textarea
-                      aria-label={`${r.author}님 글을 보고 떠올린 내 감상`}
-                      placeholder="이 장면, 나는 어떻게 봤나요?"
+                    <ClueField
+                      label={`${r.author}님 글을 보고 떠올린 내 감상`}
+                      clue={{ kind: "bookmark", text: r.body, author: r.author }}
                       value={entry?.text ?? ""}
-                      onChange={(event) => updateCustomEntry(show.id, entryId(), { text: event.target.value })}
-                      className="min-h-24 resize-none leading-relaxed"
+                      onChange={(t) => updateCustomEntry(show.id, entryId(), { text: t })}
+                      minRows="min-h-32"
                     />
                   </CardContent>
                 </Card>
@@ -2255,16 +2250,6 @@ function WriteScreen({
           </section>
         )}
 
-        {hasClues && (
-          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-            <p className="font-semibold">
-              공연 전에 저장한 단서 {bookmarkedNumbers.length}개 중 {clueDone}개를 떠올렸어요
-            </p>
-            <p className="text-muted-foreground">
-              넘버 순서와 장면을 따라가 보세요. 흐릿한 글은 다른 관객의 후기예요. 한 글자라도 쓰면 사라져요.
-            </p>
-          </div>
-        )}
 
         {hasClues && (
           <ToggleGroup
@@ -2274,7 +2259,7 @@ function WriteScreen({
             onValueChange={(value) => value && setWriteTab(value as WriteTab)}
             aria-label="보기 방식"
           >
-            <ToggleGroupItem value="clues">단서 있는 넘버</ToggleGroupItem>
+            <ToggleGroupItem value="clues">북마크한 후기</ToggleGroupItem>
             <ToggleGroupItem value="all">전체 순서</ToggleGroupItem>
           </ToggleGroup>
         )}

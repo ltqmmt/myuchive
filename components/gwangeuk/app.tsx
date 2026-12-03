@@ -782,7 +782,13 @@ function ShowListScreen({
     .slice(0, 8)
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
-      <MobileScreenHeading>탐색</MobileScreenHeading>
+      {/* 탐색 탭 첫 화면 맨 위는 화면 이름 대신 서비스 로고(워드마크)로 둔다. */}
+      <MobileScreenHeading className="flex items-center gap-1.5">
+        <NotebookPen className="size-6 text-primary" strokeWidth={2.25} aria-hidden />
+        <span className="text-[26px] leading-none font-black tracking-[-0.04em]">
+          관극<span className="text-primary">일기</span>
+        </span>
+      </MobileScreenHeading>
       <section aria-labelledby="hot-title" className="flex flex-col gap-3">
         <h2 id="hot-title" className="px-1 text-xl font-bold">
           다른 관객이 많이 저장한 순간

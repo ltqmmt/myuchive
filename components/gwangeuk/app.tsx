@@ -1524,7 +1524,8 @@ function PointCloud({ show, query, onQuery }: { show: Show; query: string; onQue
           }}
           placeholder="후기 검색 (예: 조명, 시야)"
           aria-label="후기 검색"
-          className="bg-background"
+          // 입력란 모서리(rounded-xl)에 맞춰 흰 배경을 깔아야 바깥으로 튀어나오지 않는다.
+          className="rounded-xl bg-background"
         />
       </form>
     </div>

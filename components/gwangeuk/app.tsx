@@ -1074,6 +1074,7 @@ function ShowHeader({
         </CardContent>
       )}
       <CardContent className="flex flex-col gap-5">
+        <ReviewPoint show={show} />
         {roles.length > 0 && (
           // 역할×배우 칩을 카드에 다 펼치면 길어져서, 버튼 한 줄로 줄이고 고르는 건 바텀시트에서 한다.
           <div className="flex flex-col gap-2">
@@ -1618,7 +1619,21 @@ function ShowDetailScreen({
         const sticky = stickyRef.current
         const box = scrollBoxOf(el)
         if (!el || !sticky || !box) return
-        box.scrollBy({ top: el.getBoundingClientRect().top - stuckBottom(box, sticky) - 8, behavior: "smooth" })
+        const gap = () => el.getBoundingClientRect().top - stuckBottom(box, sticky) - 8
+        box.scrollBy({ top: gap(), behavior: "smooth" })
+        // 머리가 붙는 순간 넘버 제목 줄이 생겨 머리 높이가 바뀌므로, 스크롤이 끝나면 남은 차이만큼 바로잡는다.
+        let done = false
+        const fix = () => {
+          if (done) return
+          done = true
+          box.removeEventListener("scrollend", fix)
+          requestAnimationFrame(() => {
+            const rest = gap()
+            if (Math.abs(rest) > 2) box.scrollBy({ top: rest, behavior: "smooth" })
+          })
+        }
+        box.addEventListener("scrollend", fix)
+        window.setTimeout(fix, 900)
       }),
     )
   }
@@ -1671,11 +1686,12 @@ function ShowDetailScreen({
         </div>
       )}
 
-      {/* 후기에서 뽑은 한 줄 요약과 넘버별 막대 그래프는 후기 영역이라 함께 붙여 둔다. */}
-      <div id="review-flow" className="flex flex-col gap-4">
-        <ReviewPoint show={view} />
-        {!isPlay && <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />}
-      </div>
+      {!isPlay && (
+        <div id="review-flow" className="flex flex-col gap-2">
+          <NumberFlow show={view} wishes={wishes} selected={currentNumberId} onSelect={jumpToNumber} />
+          <p className="px-1 text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
+        </div>
+      )}
 
       {/* 후기 정렬 머리는 스크롤해도 위에 붙어 있고, 지금 보는 넘버를 함께 보여 준다. */}
       <div
@@ -1695,18 +1711,13 @@ function ShowDetailScreen({
           <ToggleGroupItem value="bookmarks">북마크순</ToggleGroupItem>
           <ToggleGroupItem value="recent">최신순</ToggleGroupItem>
         </ToggleGroup>
-        {sort === "number" && !isPlay && (
-          // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 높이를 늘 잡아 둬서 머리 높이가 바뀌지 않는다.
+        {sort === "number" && currentNumber && (
+          // 누를 수 있는 칩이 아니라, 스크롤 위치를 알려 주는 제목 줄이다. 머리가 위에 붙었을 때만 나타난다.
           <div className="flex h-6 items-center justify-between gap-3">
-            {currentNumber ? (
-              <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
-                {numberName(currentNumber)}
-              </p>
-            ) : (
-              // 아직 붙기 전에는 빈 줄 대신 안내를 둬서 간격이 비어 보이지 않게 한다.
-              <p className="min-w-0 truncate text-xs text-muted-foreground">그래프를 누르면 그 넘버 후기로 이동해요</p>
-            )}
-            {currentNumber && (
+            <p className="min-w-0 truncate text-base font-semibold" aria-live="polite">
+              {numberName(currentNumber)}
+            </p>
+            {
               <button
                 type="button"
                 onClick={() => document.getElementById("review-flow")?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -1715,7 +1726,7 @@ function ShowDetailScreen({
                 <ChevronUp className="size-4" strokeWidth={2} aria-hidden />
                 그래프로
               </button>
-            )}
+            }
           </div>
         )}
       </div>

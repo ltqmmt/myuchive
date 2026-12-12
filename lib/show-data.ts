@@ -644,13 +644,14 @@ const taleOfTwoCities: ShowSeed = {
   id: "tale-of-two-cities",
   title: "두 도시 이야기",
   venue: "광림아트센터 BBCH홀",
+  poster: "/posters/tale-of-two-cities.webp",
   todayLabel: "11월 12일 (목) 19:30",
   run: { start: "2026-11-11", end: "2027-02-08" },
   kind: "뮤지컬",
   seasons: [
     {
       id: "ttc-2026",
-      label: "2026",
+      label: "4연",
       venue: "광림아트센터 BBCH홀",
       run: { start: "2026-11-11", end: "2027-02-08" },
       original: "Charles Dickens",

@@ -17,6 +17,8 @@ type MobileAppShellProps = {
   trailing?: ReactNode
   navigation?: GlassTabBarProps
   bottomAction?: ReactNode
+  /** 오른쪽 아래에 떠 있는 버튼(FAB). 하단 버튼·탭바가 없는 화면에서 쓴다. */
+  floatingAction?: ReactNode
   desktopPreview?: boolean
 }
 
@@ -27,18 +29,20 @@ export function MobileAppShell({
   trailing,
   navigation,
   bottomAction,
+  floatingAction,
   desktopPreview = true,
 }: MobileAppShellProps) {
   const hasToolbar = title != null || leading != null || trailing != null
   const hasAction = bottomAction != null
   const hasTabs = !hasAction && navigation != null
+  const hasFab = !hasAction && !hasTabs && floatingAction != null
 
   return (
     <div className={styles.preview} data-device-preview={desktopPreview || undefined}>
       <div
         className={styles.shell}
         data-toolbar={hasToolbar || undefined}
-        data-footer={hasAction ? "action" : hasTabs ? "tabs" : undefined}
+        data-footer={hasAction ? "action" : hasTabs ? "tabs" : hasFab ? "fab" : undefined}
       >
         {hasToolbar && (
           <header className={styles.toolbar}>
@@ -49,6 +53,7 @@ export function MobileAppShell({
         )}
         <main className={styles.content} data-slot="mobile-app-content">{children}</main>
         {hasAction && <div className={styles.bottom}><div className={styles.action}>{bottomAction}</div></div>}
+        {hasFab && <div className={styles.fab}>{floatingAction}</div>}
         {hasTabs && (
           <div className={styles.bottom}>
             <GlassTabBar

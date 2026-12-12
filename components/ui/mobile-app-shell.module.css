@@ -26,6 +26,8 @@
 .shell[data-toolbar] { --toolbar-space: calc(60px + var(--safe-top)); }
 .shell[data-footer="tabs"] { --footer-space: calc(96px + var(--safe-bottom) + var(--tab-lift)); }
 .shell[data-footer="action"] { --footer-space: calc(100px + var(--safe-bottom)); }
+/* 떠 있는 버튼(56px)과 아래 여백만큼 본문 끝을 비워 마지막 글이 버튼에 가리지 않게 한다. */
+.shell[data-footer="fab"] { --footer-space: calc(88px + var(--safe-bottom)); }
 
 .content {
   flex: 1;
@@ -87,6 +89,13 @@
 }
 
 .bottom > * { pointer-events: auto; }
+
+.fab {
+  position: absolute;
+  z-index: 2;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+}
 .action { width: min(360px, 100%); }
 
 .bottom .tabBar {

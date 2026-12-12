@@ -153,6 +153,85 @@ function filledNumbers(show: Show, store: StoreState) {
   ).length
 }
 
+/** 아이폰처럼 화면 왼쪽 끝에서 오른쪽으로 밀면 이전 화면으로 돌아간다.
+ *  손가락을 따라 화면이 밀리고, 폭의 1/3 이상 밀거나 빠르게 튕기면 돌아가고 아니면 제자리로 돌아온다.
+ *  onBack이 null인 화면(첫 화면, 쓰던 내용이 사라질 수 있는 기록 작성 화면)에서는 동작하지 않는다.
+ *  사파리가 자체 뒤로가기 제스처로 먼저 이동하면(popstate) 이쪽 동작은 취소해 두 번 돌아가지 않게 한다. */
+const EDGE = 24
+
+function useEdgeSwipeBack(onBack: (() => void) | null) {
+  const back = useRef(onBack)
+  useEffect(() => {
+    back.current = onBack
+  })
+  useEffect(() => {
+    let g: { el: HTMLElement; x: number; y: number; t: number; dx: number; active: boolean } | null = null
+    const reset = (el: HTMLElement, animate: boolean) => {
+      el.style.transition = animate ? "transform 200ms ease-out" : ""
+      el.style.transform = ""
+      el.style.boxShadow = ""
+      if (animate) window.setTimeout(() => (el.style.transition = ""), 220)
+    }
+    const onStart = (e: TouchEvent) => {
+      g = null
+      if (!back.current || e.touches.length !== 1) return
+      const el = (e.target as Element | null)?.closest<HTMLElement>("[data-device-preview]")
+      if (!el) return
+      const p = e.touches[0]
+      if (p.clientX - el.getBoundingClientRect().left > EDGE) return
+      g = { el, x: p.clientX, y: p.clientY, t: e.timeStamp, dx: 0, active: false }
+    }
+    const onMove = (e: TouchEvent) => {
+      if (!g) return
+      const p = e.touches[0]
+      const dx = p.clientX - g.x
+      const dy = p.clientY - g.y
+      if (!g.active) {
+        // 세로 스크롤로 보이면 손을 뗀다.
+        if (Math.abs(dy) > 10 && Math.abs(dy) > dx) return void (g = null)
+        if (dx < 10) return
+        g.active = true
+        g.el.style.transition = ""
+        g.el.style.boxShadow = "-8px 0 24px color-mix(in oklab, var(--foreground) 18%, transparent)"
+      }
+      e.preventDefault()
+      g.dx = Math.max(0, dx)
+      g.el.style.transform = `translateX(${g.dx}px)`
+    }
+    const onEnd = (e: TouchEvent) => {
+      if (!g?.active) return void (g = null)
+      const { el, dx, t } = g
+      g = null
+      const width = el.getBoundingClientRect().width
+      const fast = dx > 40 && dx / Math.max(1, e.timeStamp - t) > 0.5
+      if (dx < width / 3 && !fast) return reset(el, true)
+      el.style.transition = "transform 180ms ease-out"
+      el.style.transform = `translateX(${width}px)`
+      window.setTimeout(() => {
+        back.current?.()
+        reset(el, false)
+      }, 180)
+    }
+    const onPop = () => {
+      if (!g) return
+      if (g.active) reset(g.el, false)
+      g = null
+    }
+    window.addEventListener("touchstart", onStart, { passive: true })
+    window.addEventListener("touchmove", onMove, { passive: false })
+    window.addEventListener("touchend", onEnd)
+    window.addEventListener("touchcancel", onPop)
+    window.addEventListener("popstate", onPop)
+    return () => {
+      window.removeEventListener("touchstart", onStart)
+      window.removeEventListener("touchmove", onMove)
+      window.removeEventListener("touchend", onEnd)
+      window.removeEventListener("touchcancel", onPop)
+      window.removeEventListener("popstate", onPop)
+    }
+  }, [])
+}
+
 export function GwangeukApp() {
   const store = useRecordStore()
   const [tab, setTab] = useState<Tab>("explore")
@@ -209,6 +288,18 @@ export function GwangeukApp() {
     setTab("records")
     setView({ name: "tabs" })
   }
+  useEdgeSwipeBack(
+    sub
+      ? () => window.history.back()
+      : view.name === "result"
+        ? backToRecords
+        : view.name === "tabs" && tab === "explore" && exploreShowId
+          ? () => {
+              setExploreShowId(null)
+              setFocusReviewId(null)
+            }
+          : null,
+  )
 
   if (view.name === "write") {
     // 기록 중에 넘버 후기 페이지로 갔다가 뒤로 오면, 쓰던 화면이 스크롤 위치 그대로 남아 있도록 숨겨 둔다.
@@ -276,6 +367,8 @@ export function GwangeukApp() {
           </MobileToolbarButton>
         ) : undefined
       }
+      // 공연 상세에서는 관극일기 쓰기를 오른쪽 아래 떠 있는 버튼으로 둔다. 어디까지 내려 봐도 바로 누를 수 있게.
+      floatingAction={exploreShow ? <WriteFab onClick={() => openWrite(exploreShow.id)} /> : undefined}
       // 하단 탭바(GNB)는 각 탭의 첫 화면에서만. 공연 상세처럼 한 단계 들어간 화면에서는 숨긴다.
       navigation={exploreShow ? undefined : {
         "aria-label": "주요 메뉴",
@@ -305,7 +398,6 @@ export function GwangeukApp() {
             show={exploreShow}
             focusReviewId={focusReviewId}
             store={store}
-            onWrite={() => openWrite(exploreShow.id)}
           />
         ) : (
           <ShowListScreen
@@ -978,9 +1070,6 @@ function ReviewCard({
   const number = showNumber ? show.numbers.find((n) => n.id === review.numberId) : undefined
   const [peek, setPeek] = useState(false)
   const nav = useContext(NavCtx)
-  const my = useContext(TasteCtx)
-  const reviewer = reviewerOf(review.author)
-  const pct = reviewer ? matchPct(my, reviewer.vec) : null
   const open = () => (onBody ? onBody() : nav.openReview(show.id, review.id))
   const action =
     "flex h-8 items-center gap-1 rounded-full px-1.5 text-sm tabular-nums transition-colors hover:bg-muted motion-reduce:transition-none"
@@ -991,7 +1080,7 @@ function ReviewCard({
       className={`flex flex-col ${threadLabel ? "py-5" : "border-b border-border px-1 py-4"}`}
     >
       {threadLabel && <h2 className="text-base font-semibold">{threadLabel}</h2>}
-      {/* 작성자 줄: 작은 아바타·이름·일치율은 왼쪽, 관람일은 오른쪽 끝. 본문·버튼은 카드 폭을 다 쓴다. */}
+      {/* 작성자 줄: 작은 아바타·이름은 왼쪽(취향 일치율은 프로필에서만 보여 준다), 관람일은 오른쪽 끝. 본문·버튼은 카드 폭을 다 쓴다. */}
       {!threadLabel && (
         <div className="flex items-center gap-2">
           {!inProfile && (
@@ -1015,7 +1104,6 @@ function ReviewCard({
               {review.author}
             </button>
           )}
-          {!inProfile && pct != null && <span className="shrink-0 text-xs font-medium text-primary">{pct}% 일치</span>}
           {number && <span className="min-w-0 truncate text-xs text-muted-foreground">· {numberName(number)}</span>}
           <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{review.watchedOn} 관람</span>
         </div>
@@ -1072,16 +1160,55 @@ function ReviewCard({
   )
 }
 
+/** 공연 상세의 관극일기 쓰기 버튼. 아이콘+글자로 떠 있다가, 아래로 스크롤하면 아이콘만 남기고
+ *  위로 올리거나 맨 위에 오면 다시 글자를 보여 준다. 글자가 숨어도 스크린리더 이름은 그대로. */
+function WriteFab({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    // 같은 앱 셸의 본문 스크롤 영역
+    const box = ref.current?.parentElement?.parentElement?.querySelector<HTMLElement>("[data-slot=mobile-app-content]")
+    if (!box) return
+    let last = box.scrollTop
+    const onScroll = () => {
+      const y = box.scrollTop
+      if (y < 24) setCompact(false)
+      else if (y - last > 6) setCompact(true)
+      else if (last - y > 6) setCompact(false)
+      last = y
+    }
+    box.addEventListener("scroll", onScroll, { passive: true })
+    return () => box.removeEventListener("scroll", onScroll)
+  }, [])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      aria-label="관극일기 작성하기"
+      className="flex h-14 items-center rounded-full bg-primary pr-[18px] pl-[18px] text-base font-semibold text-primary-foreground shadow-[0_6px_20px_color-mix(in_oklab,var(--foreground)_22%,transparent)] transition-[padding] duration-200 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none"
+    >
+      <PenLine className="size-5 shrink-0" strokeWidth={2} aria-hidden />
+      <span
+        aria-hidden
+        className={`overflow-hidden whitespace-nowrap transition-[max-width,margin,opacity] duration-200 ease-out motion-reduce:transition-none ${
+          compact ? "ml-0 max-w-0 opacity-0" : "ml-2 max-w-32 opacity-100"
+        }`}
+      >
+        관극일기 쓰기
+      </span>
+    </button>
+  )
+}
+
 function ShowHeader({
   show,
   seasons,
   onSeason,
-  onWrite,
 }: {
   show: Show
   seasons: Season[]
   onSeason: (seasonId: string) => void
-  onWrite: () => void
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
@@ -1147,17 +1274,6 @@ function ShowHeader({
           )}
         </CardContent>
       )}
-      <CardFooter>
-        {/* 문구는 상태와 관계없이 하나로 두고, 눌림 효과(축소·물결) 없는 평범한 버튼으로 둔다. */}
-        <button
-          type="button"
-          onClick={onWrite}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-medium text-primary-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          <PenLine className="size-4" strokeWidth={2} aria-hidden />
-          관극일기 작성하기
-        </button>
-      </CardFooter>
     </Card>
   )
 }
@@ -1656,13 +1772,11 @@ function ShowDetailScreen({
   show: baseShow,
   focusReviewId,
   store,
-  onWrite,
 }: {
   show: Show
   /** 들어오자마자 보여 줄 후기. 그 후기의 시즌으로 열고, 위치로 스크롤해 잠깐 강조한다 */
   focusReviewId?: string | null
   store: StoreState
-  onWrite: () => void
 }) {
   const focusReview = focusReviewId ? baseShow.reviews.find((r) => r.id === focusReviewId) : undefined
   // 시즌을 바꾸면 공연장·기간·출연진·후기가 모두 그 시즌 것으로 바뀐다.
@@ -1788,7 +1902,6 @@ function ShowDetailScreen({
           setSeasonId(id)
           setPicked([])
         }}
-        onWrite={onWrite}
       />
 
       {hasIntermission && (

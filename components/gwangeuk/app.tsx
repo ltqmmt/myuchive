@@ -44,8 +44,11 @@ import {
   deleteRecord,
   draftHasText,
   draftOf,
+  groupRecordsBySeason,
   removeCustomEntry,
   saveDraft,
+  seasonOfRecord,
+  seasonStats,
   setDraftPerformance,
   setDraftRating,
   setDraftText,
@@ -56,6 +59,7 @@ import {
   updateCustomEntry,
   useRecordStore,
   type CustomEntry,
+  type SeasonStats,
   type StoreState,
 } from "@/lib/record-store"
 import {
@@ -105,8 +109,10 @@ const NavCtx = createContext<{
   openReview: (showId: string, reviewId: string, opts?: { fromHome?: boolean }) => void
   openNumber: (showId: string, numberId: string) => void
   openProfile: (author: string) => void
+  /** 내 기록 탭의 공연·시즌 묶음으로 이동 (key: "showId|seasonId") */
+  openRecords: (groupKey?: string) => void
   onSaved: () => void
-}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, onSaved: () => {} })
+}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, openRecords: () => {}, onSaved: () => {} })
 
 /** 내가 북마크한 후기와 내가 쓴 기록으로 만든 관극 성향. 글이 없으면 빈 값이다. */
 const TasteCtx = createContext<Vec>([])
@@ -242,6 +248,8 @@ export function GwangeukApp() {
   const [view, setView] = useState<View>({ name: "tabs" })
   const [stack, setStack] = useState<Sub[]>([])
   const [toast, setToast] = useState("")
+  // 내 기록 탭에서 펼쳐 보여 줄 공연·시즌 묶음
+  const [recordGroup, setRecordGroup] = useState<string | null>(null)
   const myTaste = useMyTaste(store)
   const writeApi = useRef<WriteApi | null>(null)
   const scrollAnchor = useRef<HTMLDivElement>(null)
@@ -280,6 +288,11 @@ export function GwangeukApp() {
       push({ name: "review", showId, reviewId, fromHome: opts?.fromHome }),
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
     openProfile: (author: string) => push({ name: "profile", author }),
+    openRecords: (groupKey?: string) => {
+      setRecordGroup(groupKey ?? null)
+      setTab("records")
+      setView({ name: "tabs" })
+    },
     onSaved: () => setToast(view.name === "write" ? "단서로 저장했어요" : "북마크함에 저장했어요"),
   }
   const sub = stack[stack.length - 1]
@@ -341,7 +354,7 @@ export function GwangeukApp() {
   if (view.name === "result") {
     const record = store.records.find((r) => r.id === view.recordId)
     if (record) {
-      return <ResultScreen record={record} records={store.records} justSaved={view.justSaved} onBack={backToRecords} />
+      return <ResultScreen record={record} records={store.records} justSaved={view.justSaved} onBack={backToRecords} onRotation={nav.openRecords} />
     }
   }
 
@@ -375,6 +388,7 @@ export function GwangeukApp() {
         "aria-label": "주요 메뉴",
         value: tab,
         onValueChange: (value) => {
+          setRecordGroup(null)
           setTab(value as Tab)
           setFocusReviewId(null)
         },
@@ -413,7 +427,9 @@ export function GwangeukApp() {
         ))}
       {tab === "records" && (
         <RecordsScreen
+          key={recordGroup ?? "all"}
           store={store}
+          focusGroup={recordGroup}
           onExplore={() => setTab("explore")}
           onOpen={(recordId) => setView({ name: "result", recordId, justSaved: false })}
         />
@@ -1206,10 +1222,15 @@ function ShowHeader({
   show,
   seasons,
   onSeason,
+  mine,
+  onMine,
 }: {
   show: Show
   seasons: Season[]
   onSeason: (seasonId: string) => void
+  /** 이 시즌 내 관람 기록 요약 */
+  mine?: SeasonStats
+  onMine?: () => void
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
@@ -1230,6 +1251,27 @@ function ShowHeader({
           <span>{show.venue}</span>
           {credits && <span>{credits}</span>}
         </CardDescription>
+        {mine && mine.records.length > 0 && (
+          // 이 시즌을 본 적 있으면 내 관람 횟수와 평균 별점을 한 줄로. 누르면 내 기록의 이 공연 묶음으로 간다.
+          <button
+            type="button"
+            onClick={onMine}
+            className="mt-2 flex w-full items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left"
+          >
+            <span className="text-sm font-semibold">내 관람 {mine.records.length}회</span>
+            <span className="flex items-center gap-1.5 text-sm">
+              {mine.average != null ? (
+                <>
+                  <StarRating value={Math.round(mine.average * 2) / 2} size="size-3.5" />
+                  <span className="font-semibold tabular-nums">{mine.average.toFixed(1)}</span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">별점 없음</span>
+              )}
+              <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+            </span>
+          </button>
+        )}
       </CardHeader>
       {seasons.length > 1 && (
         <CardContent className="-mt-1">
@@ -1793,6 +1835,7 @@ function ShowDetailScreen({
     }, 60)
     return () => window.clearTimeout(t)
   }, [focusReviewId])
+  const nav = useContext(NavCtx)
   const show = withSeason(baseShow, seasonId)
   const stickyRef = useRef<HTMLDivElement>(null)
   // 고정된 '관객 후기' 머리의 아래쪽 끝(화면 좌표). 스크롤 영역의 위 여백(툴바+12px) 안에서 붙는다.
@@ -1898,6 +1941,8 @@ function ShowDetailScreen({
     <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
       <ShowHeader
         show={show}
+        mine={seasonStats(store.records, show.id, show.season?.id)}
+        onMine={() => nav.openRecords(`${show.id}|${show.season?.id ?? ""}`)}
         seasons={baseShow.seasons ?? []}
         onSeason={(id) => {
           setSeasonId(id)
@@ -2758,11 +2803,13 @@ function ResultScreen({
   records,
   justSaved,
   onBack,
+  onRotation,
 }: {
   record: ShowRecord
   records: ShowRecord[]
   justSaved: boolean
   onBack: () => void
+  onRotation: (groupKey: string) => void
 }) {
   const show = getShow(record.showId)
   const chars = countChars(record)
@@ -2772,6 +2819,9 @@ function ResultScreen({
   const compared = [...show.numbers.map((n) => n.id), WHOLE_SHOW].filter((id) => has(record, id) || has(prev, id))
   const textsOf = (r: ShowRecord | undefined, id: string) =>
     r?.entries.filter((e) => e.numberId === id).map((e) => e.text) ?? []
+  // 같은 시즌을 여러 번 봤다면 이번이 몇 번째인지, 시즌 평균과 비교해 보여 준다.
+  const rotation = seasonStats(records, show.id, seasonOfRecord(show, record)?.id)
+  const nth = rotation.records.length - rotation.records.findIndex((r) => r.id === record.id)
 
   return (
     <MobileAppShell
@@ -2820,6 +2870,44 @@ function ResultScreen({
               <Stat label="작성 시간" value={formatDuration(record.durationSec)} />
             </dl>
           </CardContent>
+          {rotation.records.length >= 2 && (
+            <CardContent>
+              <button
+                type="button"
+                onClick={() => onRotation(`${show.id}|${rotation.season?.id ?? ""}`)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left"
+              >
+                <span className="flex flex-col">
+                  <span className="text-sm font-semibold">
+                    {rotation.season ? `${rotation.season.label} ` : ""}
+                    {nth}번째 관람
+                  </span>
+                  {record.rating != null && rotation.average != null && rotation.rated >= 2 && (
+                    <span className="text-sm text-muted-foreground">
+                      {rotation.best?.id === record.id && record.rating !== rotation.worst?.rating
+                        ? "이번 시즌 가장 좋았던 날이에요"
+                        : rotation.worst?.id === record.id && record.rating !== rotation.best?.rating
+                          ? "이번 시즌 가장 아쉬웠던 날이에요"
+                          : record.rating > rotation.average
+                            ? "평균보다 좋았던 날"
+                            : record.rating < rotation.average
+                              ? "평균보다 아쉬웠던 날"
+                              : "평균과 같은 날"}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1 text-sm">
+                  {rotation.average != null && (
+                    <>
+                      <span className="text-muted-foreground">평균</span>
+                      <span className="font-semibold tabular-nums">{rotation.average.toFixed(1)}</span>
+                    </>
+                  )}
+                  <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+                </span>
+              </button>
+            </CardContent>
+          )}
           {prev && (
             <CardFooter className="pb-(--card-spacing)">
               <p className="text-muted-foreground">
@@ -2891,20 +2979,133 @@ function Entry({ label, texts, current }: { label: string; texts: string[]; curr
 
 /* ───────────── 내 기록 ───────────── */
 
+function RecordCard({ record, onOpen }: { record: ShowRecord; onOpen: (recordId: string) => void }) {
+  const show = getShow(record.showId)
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">
+          {show.title} · {formatDate(record.date)}
+          {record.time && ` ${record.time}`}
+        </CardTitle>
+        <CardDescription>
+          {record.rating != null && (
+            <span className="mb-1 flex items-center gap-1.5">
+              <StarRating value={record.rating} size="size-3.5" />
+              <span className="font-medium text-foreground tabular-nums">{record.rating.toFixed(1)}</span>
+            </span>
+          )}
+          {record.cast && (
+            <>
+              {record.cast}
+              <br />
+            </>
+          )}
+          넘버 {countRecordedNumbers(record)}개 · {countChars(record).toLocaleString("ko-KR")}자
+        </CardDescription>
+        <CardAction>
+          <DeleteRecordDialog record={record}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground"
+              aria-label={`${show.title} ${formatDate(record.date)} 기록 삭제`}
+            >
+              <Trash2 strokeWidth={2} aria-hidden />
+            </Button>
+          </DeleteRecordDialog>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <p className="line-clamp-2 leading-relaxed">{record.entries[0]?.text}</p>
+      </CardContent>
+      <CardFooter>
+        <Button variant="tertiary" className="w-full" onClick={() => onOpen(record.id)}>
+          감상 비교하기
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+/** 회전 요약: 같은 공연·시즌을 여러 번 봤을 때 평균 별점과 가장 좋았던 날/아쉬웠던 날 */
+function SeasonSummaryCard({ stats, onOpen }: { stats: SeasonStats; onOpen: (recordId: string) => void }) {
+  const { show, season, records, rated, average, best, worst } = stats
+  const showExtremes = rated >= 2 && best && worst && best.rating !== worst.rating
+  const day = (label: string, record: ShowRecord) => (
+    <button type="button" onClick={() => onOpen(record.id)} className="flex items-center justify-between gap-3 py-2.5 text-left">
+      <span className="flex flex-col">
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <span className="font-semibold">
+          {formatDate(record.date)}
+          {record.time && ` ${record.time}`}
+        </span>
+      </span>
+      <span className="flex items-center gap-1.5">
+        <StarRating value={record.rating} size="size-3.5" />
+        <span className="font-semibold tabular-nums">{record.rating!.toFixed(1)}</span>
+        <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+      </span>
+    </button>
+  )
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg font-semibold">{show.title}</CardTitle>
+        <CardDescription>
+          {season ? `${season.label} · ` : ""}
+          {records.length}회 관람
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1">
+        {average != null ? (
+          <div className="flex items-end justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <span className="text-sm text-muted-foreground">
+                평균 별점{rated < records.length && ` · 별점 남긴 ${rated}회 기준`}
+              </span>
+              <StarRating value={Math.round(average * 2) / 2} size="size-5" />
+            </div>
+            <span className="text-3xl font-bold tabular-nums">{average.toFixed(1)}</span>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">별점을 남기면 회차별 평균을 볼 수 있어요.</p>
+        )}
+        {showExtremes && (
+          <div className="mt-2 flex flex-col divide-y">
+            {day("가장 좋았던 날", best!)}
+            {day("가장 아쉬웠던 날", worst!)}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+const GROUP_PREVIEW = 3
+
 function RecordsScreen({
   store,
+  focusGroup,
   onExplore,
   onOpen,
 }: {
   store: StoreState
+  /** 공연 상세의 '내 관람'에서 들어왔을 때 펼쳐 보여 줄 묶음 ("showId|seasonId") */
+  focusGroup?: string | null
   onExplore: () => void
   onOpen: (recordId: string) => void
 }) {
-  const records = [...store.records].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+  const groups = groupRecordsBySeason(store.records)
+  const keyOf = (g: SeasonStats) => `${g.show.id}|${g.season?.id ?? ""}`
+  const [expanded, setExpanded] = useState<string[]>(focusGroup ? [focusGroup] : [])
+  useEffect(() => {
+    if (focusGroup) window.setTimeout(() => scrollToId(`records-${focusGroup}`, { instant: true }), 30)
+  }, [focusGroup])
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       <MobileScreenHeading>내 기록</MobileScreenHeading>
-      {records.length === 0 ? (
+      {groups.length === 0 ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">아직 남긴 기록이 없어요</CardTitle>
@@ -2919,47 +3120,29 @@ function RecordsScreen({
           </CardFooter>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
-          {records.map((record) => {
-            const show = getShow(record.showId)
+        <div className="flex flex-col gap-8">
+          {groups.map((g) => {
+            const key = keyOf(g)
+            // 한 번만 본 공연은 요약 없이 기록 카드만. 두 번 이상(회전)부터 요약 카드를 위에 둔다.
+            if (g.records.length === 1) return <div key={key} id={`records-${key}`}><RecordCard record={g.records[0]} onOpen={onOpen} /></div>
+            const open = expanded.includes(key)
+            const list = open ? g.records : g.records.slice(0, GROUP_PREVIEW)
             return (
-              <Card key={record.id} size="sm">
-                <CardHeader>
-                  <CardTitle className="text-base font-semibold">
-                    {show.title} · {formatDate(record.date)}
-                    {record.time && ` ${record.time}`}
-                  </CardTitle>
-                  <CardDescription>
-                    {record.cast && (
-                      <>
-                        {record.cast}
-                        <br />
-                      </>
-                    )}
-                    넘버 {countRecordedNumbers(record)}개 · {countChars(record).toLocaleString("ko-KR")}자
-                  </CardDescription>
-                  <CardAction>
-                    <DeleteRecordDialog record={record}>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground"
-                        aria-label={`${show.title} ${formatDate(record.date)} 기록 삭제`}
-                      >
-                        <Trash2 strokeWidth={2} aria-hidden />
-                      </Button>
-                    </DeleteRecordDialog>
-                  </CardAction>
-                </CardHeader>
-                <CardContent>
-                  <p className="line-clamp-2 leading-relaxed">{record.entries[0]?.text}</p>
-                </CardContent>
-                <CardFooter>
-                  <Button variant="tertiary" className="w-full" onClick={() => onOpen(record.id)}>
-                    감상 비교하기
+              <section key={key} id={`records-${key}`} className="flex flex-col gap-3" aria-label={`${g.show.title} 관람 기록`}>
+                <SeasonSummaryCard stats={g} onOpen={onOpen} />
+                {list.map((record) => (
+                  <RecordCard key={record.id} record={record} onOpen={onOpen} />
+                ))}
+                {g.records.length > GROUP_PREVIEW && (
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => setExpanded(open ? expanded.filter((k) => k !== key) : [...expanded, key])}
+                  >
+                    {open ? "접기" : `${g.records.length}회 기록 모두 보기`}
                   </Button>
-                </CardFooter>
-              </Card>
+                )}
+              </section>
             )
           })}
         </div>

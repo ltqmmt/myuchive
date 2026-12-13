@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react"
 
 import { findPerformance, pairLabel } from "@/lib/schedule"
-import { getShow, seedRecords, shows, TODAY, type RecordEntry, type ShowRecord, type Tone } from "@/lib/show-data"
+import { getShow, seedRecords, shows, TODAY, type RecordEntry, type Season, type Show, type ShowRecord, type Tone } from "@/lib/show-data"
 
 export type CustomEntry = {
   id: string
@@ -286,4 +286,62 @@ export function countRecordedNumbers(record: ShowRecord) {
 
 export function countChars(record: ShowRecord) {
   return record.entries.reduce((sum, entry) => sum + entry.text.length, 0)
+}
+
+/* ───────────── 회전 통계: 같은 공연·같은 시즌의 관람 기록 ───────────── */
+
+/** 기록 날짜가 속한 시즌. 기간 안에 없으면 그 날짜 이전에 시작한 가장 최근 시즌. 시즌이 없는 공연이면 undefined */
+export function seasonOfRecord(show: Show, record: Pick<ShowRecord, "date">): Season | undefined {
+  const list = show.seasons
+  if (!list?.length) return undefined
+  return (
+    list.find((s) => s.run.start <= record.date && record.date <= s.run.end) ??
+    [...list].reverse().find((s) => s.run.start <= record.date) ??
+    list[0]
+  )
+}
+
+export type SeasonStats = {
+  show: Show
+  season?: Season
+  /** 이 시즌의 관람 기록(최근 순) */
+  records: ShowRecord[]
+  /** 별점을 남긴 관람 수 */
+  rated: number
+  average?: number
+  best?: ShowRecord
+  worst?: ShowRecord
+}
+
+export function seasonStats(records: ShowRecord[], showId: string, seasonId?: string): SeasonStats {
+  const show = getShow(showId)
+  const list = records
+    .filter((r) => r.showId === showId && seasonOfRecord(show, r)?.id === seasonId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+  const rated = list.filter((r) => r.rating != null)
+  const average = rated.length ? rated.reduce((sum, r) => sum + r.rating!, 0) / rated.length : undefined
+  // 같은 점수면 더 최근 관람을 고른다(list가 최근 순이라 처음 만난 것).
+  const pick = (better: (a: number, b: number) => boolean) =>
+    rated.reduce<ShowRecord | undefined>((top, r) => (!top || better(r.rating!, top.rating!) ? r : top), undefined)
+  const season = list[0] ? seasonOfRecord(show, list[0]) : show.seasons?.find((s) => s.id === seasonId)
+  return {
+    show,
+    season,
+    records: list,
+    rated: rated.length,
+    average,
+    best: pick((a, b) => a > b),
+    worst: pick((a, b) => a < b),
+  }
+}
+
+/** 내 기록 전체를 공연·시즌별로 묶는다. 가장 최근에 본 묶음이 먼저. */
+export function groupRecordsBySeason(records: ShowRecord[]): SeasonStats[] {
+  const keys = new Map<string, { showId: string; seasonId?: string }>()
+  for (const r of [...records].sort((a, b) => b.date.localeCompare(a.date))) {
+    const seasonId = seasonOfRecord(getShow(r.showId), r)?.id
+    const key = `${r.showId}|${seasonId ?? ""}`
+    if (!keys.has(key)) keys.set(key, { showId: r.showId, seasonId })
+  }
+  return [...keys.values()].map(({ showId, seasonId }) => seasonStats(records, showId, seasonId))
 }

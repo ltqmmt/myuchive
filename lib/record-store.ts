@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react"
 
 import { findPerformance, pairLabel } from "@/lib/schedule"
-import { getShow, seedRecords, shows, TODAY, type RecordEntry, type Season, type Show, type ShowRecord, type Tone } from "@/lib/show-data"
+import { getShow, seedRecords, shows, TODAY, writeSections, type RecordEntry, type Season, type Show, type ShowRecord, type Tone } from "@/lib/show-data"
 
 export type CustomEntry = {
   id: string
@@ -22,6 +22,8 @@ export type Draft = {
   performanceId?: string
   /** 별점 1~5 (0.5 단위) */
   rating?: number
+  /** 마지막으로 고친 시각(ms) */
+  updatedAt?: number
 }
 
 export type StoreState = {
@@ -31,7 +33,7 @@ export type StoreState = {
   /** 내가 팔로우한 관객 닉네임 */
   follows: string[]
   records: ShowRecord[]
-  /** 공연별 작성 중인 기록 */
+  /** 작성 중인(임시저장) 기록. 키는 글 id("공연id~생성시각", 예전 글은 공연id). 한 공연에 여러 개일 수 있다 */
   drafts: Record<string, Draft>
 }
 
@@ -124,7 +126,7 @@ function dropRemovedShows(s: StoreState): StoreState {
   return {
     ...s,
     records: s.records.filter((r) => known(r.showId)),
-    drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => known(id))),
+    drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => known(showIdOfDraft(id)))),
   }
 }
 
@@ -184,12 +186,43 @@ export function useRecordStore() {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
-export function draftOf(store: StoreState, showId: string): Draft {
-  return store.drafts[showId] ?? emptyDraft
+/** 글 id에서 공연 id를 꺼낸다. 예전 글은 키가 곧 공연 id다. */
+export function showIdOfDraft(draftId: string) {
+  return draftId.split("~")[0]
 }
 
-function updateDraft(showId: string, update: (draft: Draft) => Draft) {
-  setState({ ...state, drafts: { ...state.drafts, [showId]: update(draftOf(state, showId)) } })
+/** 새 관극일기의 글 id. 첫 내용이 들어가는 순간 저장된다. */
+export function newDraftId(showId: string) {
+  return `${showId}~${Date.now()}`
+}
+
+export function draftOf(store: StoreState, draftId: string): Draft {
+  return store.drafts[draftId] ?? emptyDraft
+}
+
+/** 이 공연의 임시저장 글(글이 한 줄이라도 있는 것), 최근에 고친 순 */
+export function draftsOfShow(store: StoreState, showId: string) {
+  return Object.entries(store.drafts)
+    .filter(([id, d]) => showIdOfDraft(id) === showId && draftHasText(d))
+    .map(([id, draft]) => ({ id, draft }))
+    .sort((a, b) => (b.draft.updatedAt ?? b.draft.startedAt ?? 0) - (a.draft.updatedAt ?? a.draft.startedAt ?? 0))
+}
+
+function updateDraft(draftId: string, update: (draft: Draft) => Draft) {
+  setState({ ...state, drafts: { ...state.drafts, [draftId]: { ...update(draftOf(state, draftId)), updatedAt: Date.now() } } })
+}
+
+export function deleteDraft(draftId: string) {
+  if (!state.drafts[draftId]) return
+  const drafts = { ...state.drafts }
+  delete drafts[draftId]
+  setState({ ...state, drafts })
+}
+
+/** 글을 하나도 쓰지 않은 채 닫은 글은 목록에 남기지 않는다. */
+export function discardEmptyDraft(draftId: string) {
+  const d = state.drafts[draftId]
+  if (d && !draftHasText(d)) deleteDraft(draftId)
 }
 
 export function toggleBookmark(reviewId: string) {
@@ -210,46 +243,47 @@ export function toggleLike(reviewId: string) {
   setState({ ...state, likes: has ? state.likes.filter((id) => id !== reviewId) : [...state.likes, reviewId] })
 }
 
-export function setDraftPerformance(showId: string, performanceId: string) {
-  if (draftOf(state, showId).performanceId === performanceId) return
-  updateDraft(showId, (d) => ({ ...d, performanceId }))
+export function setDraftPerformance(draftId: string, performanceId: string) {
+  if (draftOf(state, draftId).performanceId === performanceId) return
+  updateDraft(draftId, (d) => ({ ...d, performanceId }))
 }
 
-export function setDraftRating(showId: string, rating: number | undefined) {
-  updateDraft(showId, (d) => ({ ...d, rating }))
+export function setDraftRating(draftId: string, rating: number | undefined) {
+  updateDraft(draftId, (d) => ({ ...d, rating }))
 }
 
-export function startDraft(showId: string) {
-  if (draftOf(state, showId).startedAt != null) return
-  updateDraft(showId, (d) => ({ ...d, startedAt: Date.now() }))
+export function startDraft(draftId: string) {
+  if (draftOf(state, draftId).startedAt != null) return
+  updateDraft(draftId, (d) => ({ ...d, startedAt: Date.now() }))
 }
 
-export function setDraftText(showId: string, numberId: string, text: string) {
-  updateDraft(showId, (d) => ({ ...d, texts: { ...d.texts, [numberId]: text } }))
+export function setDraftText(draftId: string, numberId: string, text: string) {
+  updateDraft(draftId, (d) => ({ ...d, texts: { ...d.texts, [numberId]: text } }))
 }
 
-export function addCustomEntry(showId: string, numberId: string) {
+export function addCustomEntry(draftId: string, numberId: string) {
   const entry: CustomEntry = { id: `own-${Date.now()}`, numberId, text: "" }
-  updateDraft(showId, (d) => ({ ...d, startedAt: d.startedAt ?? Date.now(), custom: [...d.custom, entry] }))
+  updateDraft(draftId, (d) => ({ ...d, startedAt: d.startedAt ?? Date.now(), custom: [...d.custom, entry] }))
   return entry.id
 }
 
-export function updateCustomEntry(showId: string, id: string, patch: Partial<Omit<CustomEntry, "id">>) {
-  updateDraft(showId, (d) => ({ ...d, custom: d.custom.map((e) => (e.id === id ? { ...e, ...patch } : e)) }))
+export function updateCustomEntry(draftId: string, id: string, patch: Partial<Omit<CustomEntry, "id">>) {
+  updateDraft(draftId, (d) => ({ ...d, custom: d.custom.map((e) => (e.id === id ? { ...e, ...patch } : e)) }))
 }
 
-export function removeCustomEntry(showId: string, id: string) {
-  updateDraft(showId, (d) => ({ ...d, custom: d.custom.filter((e) => e.id !== id) }))
+export function removeCustomEntry(draftId: string, id: string) {
+  updateDraft(draftId, (d) => ({ ...d, custom: d.custom.filter((e) => e.id !== id) }))
 }
 
 export function draftHasText(draft: Draft) {
   return Object.values(draft.texts).some((t) => t.trim()) || draft.custom.some((e) => e.text.trim())
 }
 
-export function saveDraft(showId: string, clueFor: (numberId: string) => RecordEntry["clue"]): string {
+export function saveDraft(draftId: string, clueFor: (numberId: string) => RecordEntry["clue"]): string {
+  const showId = showIdOfDraft(draftId)
   const show = getShow(showId)
-  const draft = draftOf(state, showId)
-  const entries: RecordEntry[] = show.numbers
+  const draft = draftOf(state, draftId)
+  const entries: RecordEntry[] = writeSections(show)
     .map((n) => ({ numberId: n.id, text: (draft.texts[n.id] ?? "").trim(), clue: clueFor(n.id) }))
     .filter((entry) => entry.text.length > 0)
   const own: RecordEntry[] = draft.custom
@@ -269,7 +303,7 @@ export function saveDraft(showId: string, clueFor: (numberId: string) => RecordE
     durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
   }
   const drafts = { ...state.drafts }
-  delete drafts[showId]
+  delete drafts[draftId]
   // 북마크는 그대로 둔다. 작성 화면에서만 단서가 사라진다.
   setState({ ...state, records: [record, ...state.records], drafts })
   return record.id
@@ -281,7 +315,8 @@ export function deleteRecord(recordId: string) {
 
 export function countRecordedNumbers(record: ShowRecord) {
   const show = getShow(record.showId)
-  return new Set(record.entries.map((e) => e.numberId).filter((id) => show.numbers.some((n) => n.id === id))).size
+  const sections = writeSections(show)
+  return new Set(record.entries.map((e) => e.numberId).filter((id) => sections.some((n) => n.id === id))).size
 }
 
 export function countChars(record: ShowRecord) {

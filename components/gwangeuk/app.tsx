@@ -42,9 +42,13 @@ import {
   countChars,
   countRecordedNumbers,
   deleteRecord,
+  discardEmptyDraft,
   draftHasText,
   draftOf,
+  draftsOfShow,
   groupRecordsBySeason,
+  newDraftId,
+  showIdOfDraft,
   removeCustomEntry,
   saveDraft,
   seasonOfRecord,
@@ -59,6 +63,7 @@ import {
   updateCustomEntry,
   useRecordStore,
   type CustomEntry,
+  type Draft,
   type SeasonStats,
   type StoreState,
 } from "@/lib/record-store"
@@ -99,6 +104,7 @@ import {
   type ShowRecord,
   type Tone,
   withSeason,
+  writeSections,
 } from "@/lib/show-data"
 
 type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string; fromHome?: boolean }
@@ -128,7 +134,7 @@ function useMyTaste(store: StoreState): Vec {
 type Tab = "explore" | "records" | "bookmarks" | "account"
 type View =
   | { name: "tabs" }
-  | { name: "write"; showId: string }
+  | { name: "write"; draftId: string }
   | { name: "result"; recordId: string; justSaved: boolean }
 
 function bookmarkedFor(show: Show, numberId: string, bookmarks: string[]) {
@@ -149,13 +155,12 @@ function formatPeriod(run: { start: string; end: string }) {
 }
 
 function numberLabel(show: Show, numberId: string) {
-  const number = show.numbers.find((n) => n.id === numberId)
-  return number ? numberName(number) : "공연 전체"
+  return writeSections(show).find((n) => n.id === numberId)?.name ?? "공연 전체"
 }
 
-function filledNumbers(show: Show, store: StoreState) {
-  const draft = draftOf(store, show.id)
-  return show.numbers.filter(
+/** 넘버(연극은 항목) 중 글을 쓴 개수 */
+function filledNumbers(show: Show, draft: Draft) {
+  return writeSections(show).filter(
     (n) => (draft.texts[n.id] ?? "").trim() || draft.custom.some((e) => e.numberId === n.id && e.text.trim()),
   ).length
 }
@@ -297,7 +302,14 @@ export function GwangeukApp() {
   }
   const sub = stack[stack.length - 1]
 
-  const openWrite = (showId: string) => setView({ name: "write", showId })
+  // 관극일기 쓰기: 이 공연에 임시저장한 글이 있으면 고르게 하고, 없으면 바로 새 글
+  const [draftPicker, setDraftPicker] = useState<string | null>(null)
+  const openDraft = (draftId: string) => {
+    setDraftPicker(null)
+    setView({ name: "write", draftId })
+  }
+  const openWrite = (showId: string) =>
+    draftsOfShow(store, showId).length > 0 ? setDraftPicker(showId) : openDraft(newDraftId(showId))
   const backToRecords = () => {
     setTab("records")
     setView({ name: "tabs" })
@@ -339,10 +351,15 @@ export function GwangeukApp() {
           )}
           <div hidden={!!sub}>
             <WriteScreen
+              key={view.draftId}
               apiRef={writeApi}
-              show={getShow(view.showId)}
+              draftId={view.draftId}
+              show={getShow(showIdOfDraft(view.draftId))}
               store={store}
-              onClose={() => setView({ name: "tabs" })}
+              onClose={() => {
+                discardEmptyDraft(view.draftId)
+                setView({ name: "tabs" })
+              }}
               onSaved={(recordId) => setView({ name: "result", recordId, justSaved: true })}
             />
           </div>
@@ -435,6 +452,15 @@ export function GwangeukApp() {
         />
       )}
       {tab === "account" && <AccountScreen />}
+      {draftPicker && (
+        <DraftPickerSheet
+          show={getShow(draftPicker)}
+          store={store}
+          onClose={() => setDraftPicker(null)}
+          onPick={openDraft}
+          onNew={() => openDraft(newDraftId(draftPicker))}
+        />
+      )}
       {tab === "bookmarks" && (
         <BookmarksScreen
           store={store}
@@ -2203,7 +2229,7 @@ function ShowDetailScreen({
 
 /** 관람 날짜 선택. 기본은 비어 있고, 고르면 그 회차의 출연진이 자동으로 정해진다. */
 /** 1단계: 달력을 펼친 채로 두고 날짜(와 같은 날 여러 회차면 시간)를 바로 고른다. */
-function DatePicker({ show, performance }: { show: Show; performance?: Performance }) {
+function DatePicker({ show, draftId, performance }: { show: Show; draftId: string; performance?: Performance }) {
   const playDates = new Set(performancesOf(show).map((p) => p.date))
   const sameDay = performance ? performancesOn(show, performance.date) : []
   return (
@@ -2216,7 +2242,7 @@ function DatePicker({ show, performance }: { show: Show; performance?: Performan
           onSelect={(date) => {
             if (!date) return
             const list = performancesOn(show, toIso(date))
-            if (list.length) setDraftPerformance(show.id, list[list.length - 1].id)
+            if (list.length) setDraftPerformance(draftId, list[list.length - 1].id)
           }}
         />
       </div>
@@ -2225,7 +2251,7 @@ function DatePicker({ show, performance }: { show: Show; performance?: Performan
           type="single"
           variant="outline"
           value={performance?.id}
-          onValueChange={(id) => id && setDraftPerformance(show.id, id)}
+          onValueChange={(id) => id && setDraftPerformance(draftId, id)}
           aria-label="공연 시간"
         >
           {sameDay.map((p) => (
@@ -2315,31 +2341,99 @@ function ToneTag({ tone }: { tone?: Tone }) {
 }
 
 type WriteTab = "clues" | "all"
+function formatEdited(ms?: number) {
+  if (!ms) return ""
+  const min = Math.floor((Date.now() - ms) / 60000)
+  if (min < 1) return "방금 전"
+  if (min < 60) return `${min}분 전`
+  if (min < 60 * 24) return `${Math.floor(min / 60)}시간 전`
+  const d = new Date(ms)
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`
+}
+
+/** 관극일기 쓰기를 눌렀을 때 이 공연의 임시저장 글이 있으면 띄운다. 이어 쓰거나 새 글을 시작한다. */
+function DraftPickerSheet({
+  show,
+  store,
+  onClose,
+  onPick,
+  onNew,
+}: {
+  show: Show
+  store: StoreState
+  onClose: () => void
+  onPick: (draftId: string) => void
+  onNew: () => void
+}) {
+  const list = draftsOfShow(store, show.id)
+  return (
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="bottom" className="max-h-[85dvh] gap-0 break-keep">
+        <SheetHeader className="pr-12">
+          <SheetTitle className="text-lg font-semibold">관극일기 쓰기</SheetTitle>
+          <SheetDescription>임시저장한 글 {list.length}개가 있어요. 이어서 쓰거나 새로 시작하세요.</SheetDescription>
+        </SheetHeader>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-2">
+          {list.map(({ id, draft }) => {
+            const performance = findPerformance(show, draft.performanceId)
+            const firstText =
+              draft.custom.find((e) => e.text.trim())?.text ?? Object.values(draft.texts).find((t) => t.trim()) ?? ""
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onPick(id)}
+                className="flex flex-col gap-1 rounded-xl border border-border p-3 text-left"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">{performance ? formatPerformance(performance) : "날짜 미선택"}</span>
+                  {draft.rating != null && <StarRating value={draft.rating} size="size-3.5" />}
+                </span>
+                <span className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{firstText}</span>
+                <span className="text-xs text-muted-foreground">{formatEdited(draft.updatedAt)} 수정</span>
+              </button>
+            )
+          })}
+        </div>
+        <SheetFooter className="border-t border-border">
+          <Button size="md" className="w-full" onClick={onNew}>
+            <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
+            새 글 쓰기
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 type WriteApi = { openNumber: (numberId: string) => void }
 /** 아직 저장되지 않은 첫 감상 칸 */
 const NEW_ENTRY = "__new"
 
 function WriteScreen({
   apiRef,
+  draftId,
   show,
   store,
   onClose,
   onSaved,
 }: {
   apiRef?: RefObject<WriteApi | null>
+  draftId: string
   show: Show
   store: StoreState
   onClose: () => void
   onSaved: (recordId: string) => void
 }) {
-  const draft = draftOf(store, show.id)
+  const draft = draftOf(store, draftId)
   // 저장한 후기를 보고 쓴 감상은 '저장한 글로 떠올리기'에서 따로 보여 주고, 자유 감상 목록에서는 뺀다.
   const isPlay = show.kind === "연극"
   const freeEntries = draft.custom.filter((e) => !e.clueReviewId)
   const numberIds = new Set(show.numbers.map((n) => n.id))
   const savedWhole = show.reviews.filter((r) => store.bookmarks.includes(r.id) && !numberIds.has(r.numberId))
   const performance = findPerformance(show, draft.performanceId)
-  const filled = filledNumbers(show, store)
+  const sections = writeSections(show)
+  const filled = filledNumbers(show, draft)
   const canSave = draftHasText(draft)
   const bookmarkedNumbers = show.numbers.filter((n) => bookmarkedFor(show, n.id, store.bookmarks))
   // 북마크한 후기가 없으면 모든 넘버를 단서 없이 빈 칸으로 보여준다.
@@ -2354,7 +2448,7 @@ function WriteScreen({
   const visibleNumbers = writeTab === "clues" && hasClues ? bookmarkedNumbers : show.numbers
   const nav = useContext(NavCtx)
   const enableNumber = (numberId: string) => {
-    startDraft(show.id)
+    startDraft(draftId)
     setOpened((o) => (o.includes(numberId) ? o : [...o, numberId]))
     window.setTimeout(() => document.getElementById(`write-${numberId}`)?.querySelector("textarea")?.focus({ preventScroll: true }), 50)
   }
@@ -2395,12 +2489,12 @@ function WriteScreen({
             <p className="text-muted-foreground">1/2</p>
             <h1 className="text-xl font-semibold">{show.title}</h1>
           </div>
-          <DatePicker show={show} performance={performance} />
+          <DatePicker show={show} draftId={draftId} performance={performance} />
           <section aria-labelledby="rating-title" className="flex flex-col items-center gap-2">
             <h2 id="rating-title" className="font-semibold">
               오늘 공연은 어땠나요?
             </h2>
-            <StarRating value={draft.rating} onChange={(v) => setDraftRating(show.id, v)} size="size-10" />
+            <StarRating value={draft.rating} onChange={(v) => setDraftRating(draftId, v)} size="size-10" />
             <p className="min-h-6 text-sm text-muted-foreground tabular-nums">
               {draft.rating ? `${draft.rating.toFixed(1)}점` : "별을 눌러 매겨 주세요"}
             </p>
@@ -2411,7 +2505,7 @@ function WriteScreen({
   }
 
   const firstEntry = freeEntries[0] ?? ({ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" } as CustomEntry)
-  const firstId = () => (firstEntry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : firstEntry.id)
+  const firstId = () => (firstEntry.id === NEW_ENTRY ? addCustomEntry(draftId, WHOLE_SHOW) : firstEntry.id)
 
   return (
     <MobileAppShell
@@ -2435,7 +2529,7 @@ function WriteScreen({
               size="md"
               className="flex-1"
               disabled={!canSave || !performance}
-              onClick={() => onSaved(saveDraft(show.id, (id) => clueFor(show, id, store.bookmarks) ? "bookmark" : "own"))}
+              onClick={() => onSaved(saveDraft(draftId, (id) => clueFor(show, id, store.bookmarks) ? "bookmark" : "own"))}
             >
               기록 저장
             </Button>
@@ -2459,23 +2553,23 @@ function WriteScreen({
             {draft.rating ? <StarRating value={draft.rating} size="size-3.5" /> : <span className="shrink-0 text-xs text-muted-foreground">별점 없음</span>}
           </button>
           <div className="flex gap-2">
-            {show.numbers.length > 0 && (
+            {sections.length > 0 && (
               <Select
                 value={firstEntry.numberId}
                 onValueChange={(numberId) =>
                   firstEntry.id === NEW_ENTRY
-                    ? updateCustomEntry(show.id, addCustomEntry(show.id, numberId), { numberId })
-                    : updateCustomEntry(show.id, firstEntry.id, { numberId })
+                    ? updateCustomEntry(draftId, addCustomEntry(draftId, numberId), { numberId })
+                    : updateCustomEntry(draftId, firstEntry.id, { numberId })
                 }
               >
-                <SelectTrigger className="min-w-0 flex-1" aria-label="내 감상 1의 넘버">
+                <SelectTrigger className="min-w-0 flex-1" aria-label={`내 감상 1의 ${isPlay ? "항목" : "넘버"}`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={WHOLE_SHOW}>공연 전체</SelectItem>
-                  {show.numbers.map((number) => (
-                    <SelectItem key={number.id} value={number.id}>
-                      {numberName(number)}
+                  {sections.map((section) => (
+                    <SelectItem key={section.id} value={section.id}>
+                      {section.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -2487,20 +2581,23 @@ function WriteScreen({
                 size="icon"
                 aria-label="내 감상 1 삭제"
                 className="text-muted-foreground"
-                onClick={() => removeCustomEntry(show.id, firstEntry.id)}
+                onClick={() => removeCustomEntry(draftId, firstEntry.id)}
               >
                 <Trash2 strokeWidth={2} aria-hidden />
               </Button>
             )}
           </div>
-          <ToneToggle value={firstEntry.tone} label="내 감상 1" onChange={(tone) => updateCustomEntry(show.id, firstId(), { tone })} />
+          <ToneToggle value={firstEntry.tone} label="내 감상 1" onChange={(tone) => updateCustomEntry(draftId, firstId(), { tone })} />
           {/* key를 고정해 첫 글자로 감상이 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
           <Textarea
             key="first"
             aria-label="내 감상 1"
-            placeholder="기억나는 대로 먼저 써 보세요. 장면, 대사, 배우, 그날의 기분… 순서는 상관없어요."
+            placeholder={
+              sections.find((x) => x.id === firstEntry.numberId)?.prompt ??
+              "기억나는 대로 먼저 써 보세요. 장면, 대사, 배우, 그날의 기분… 순서는 상관없어요."
+            }
             value={firstEntry.text}
-            onChange={(event) => updateCustomEntry(show.id, firstId(), { text: event.target.value })}
+            onChange={(event) => updateCustomEntry(draftId, firstId(), { text: event.target.value })}
             className="min-h-64 flex-1 resize-none leading-relaxed"
           />
         </section>
@@ -2529,34 +2626,35 @@ function WriteScreen({
                         size="icon"
                         aria-label={`내 감상 ${index + 1} 삭제`}
                         className="text-muted-foreground"
-                        onClick={() => removeCustomEntry(show.id, entry.id)}
+                        onClick={() => removeCustomEntry(draftId, entry.id)}
                       >
                         <Trash2 strokeWidth={2} aria-hidden />
                       </Button>
                     </CardAction>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3">
-                    {show.numbers.length > 0 && (
-                      <Select value={entry.numberId} onValueChange={(numberId) => updateCustomEntry(show.id, entry.id, { numberId })}>
-                        <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
+                    {sections.length > 0 && (
+                      <Select value={entry.numberId} onValueChange={(numberId) => updateCustomEntry(draftId, entry.id, { numberId })}>
+                        <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 ${isPlay ? "항목" : "넘버"}`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value={WHOLE_SHOW}>공연 전체</SelectItem>
-                          {show.numbers.map((number) => (
-                            <SelectItem key={number.id} value={number.id}>
-                              {numberName(number)}
+                          {sections.map((section) => (
+                            <SelectItem key={section.id} value={section.id}>
+                              {section.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     )}
-                    <ToneToggle value={entry.tone} label={`내 감상 ${index + 1}`} onChange={(tone) => updateCustomEntry(show.id, entry.id, { tone })} />
+                    <ToneToggle value={entry.tone} label={`내 감상 ${index + 1}`} onChange={(tone) => updateCustomEntry(draftId, entry.id, { tone })} />
                     <Textarea
                       aria-label={`내 감상 ${index + 1}`}
+                      placeholder={sections.find((x) => x.id === entry.numberId)?.prompt}
                       autoFocus={entry.id === focusId}
                       value={entry.text}
-                      onChange={(event) => updateCustomEntry(show.id, entry.id, { text: event.target.value })}
+                      onChange={(event) => updateCustomEntry(draftId, entry.id, { text: event.target.value })}
                       className="min-h-48 resize-none leading-relaxed"
                     />
                   </CardContent>
@@ -2567,7 +2665,7 @@ function WriteScreen({
         )}
 
         {freeEntries.length > 0 && (
-          <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
+          <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(draftId, WHOLE_SHOW))}>
             <Plus data-icon="inline-start" strokeWidth={2} aria-hidden />
             감상 하나 더 쓰기
           </Button>
@@ -2585,19 +2683,19 @@ function WriteScreen({
             {savedWhole.map((r) => {
               const entry = draft.custom.find((e) => e.clueReviewId === r.id)
               const entryId = () => entry?.id ?? (() => {
-                const id = addCustomEntry(show.id, WHOLE_SHOW)
-                updateCustomEntry(show.id, id, { clueReviewId: r.id })
+                const id = addCustomEntry(draftId, WHOLE_SHOW)
+                updateCustomEntry(draftId, id, { clueReviewId: r.id })
                 return id
               })()
               return (
                 <Card key={r.id}>
                   <CardContent className="flex flex-col gap-3">
-                    <ToneToggle value={entry?.tone} label={`${r.author}님 글로 떠올린 감상`} onChange={(tone) => updateCustomEntry(show.id, entryId(), { tone })} />
+                    <ToneToggle value={entry?.tone} label={`${r.author}님 글로 떠올린 감상`} onChange={(tone) => updateCustomEntry(draftId, entryId(), { tone })} />
                     <ClueField
                       label={`${r.author}님 글을 보고 떠올린 내 감상`}
                       clue={{ kind: "bookmark", text: r.body, author: r.author }}
                       value={entry?.text ?? ""}
-                      onChange={(t) => updateCustomEntry(show.id, entryId(), { text: t })}
+                      onChange={(t) => updateCustomEntry(draftId, entryId(), { text: t })}
                       minRows="min-h-32"
                     />
                   </CardContent>
@@ -2608,14 +2706,40 @@ function WriteScreen({
         )}
 
 
-        {show.numbers.length > 0 && (
+        {sections.length > 0 && (
           <Progress
-            value={(filled / show.numbers.length) * 100}
-            aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
+            value={(filled / sections.length) * 100}
+            aria-label={`${sections.length}개 ${isPlay ? "항목" : "넘버"} 중 ${filled}개 기록`}
           />
         )}
 
-        {hasClues && (
+        {isPlay && (
+          // 연극은 넘버 대신 연출·스토리·대사·감정 네 갈래로 나눠 적는다. 항목이 적어 늘 펼쳐 둔다.
+          <section className="flex flex-col gap-3" aria-labelledby="aspect-title">
+            <h2 id="aspect-title" className="px-1 text-lg font-semibold">
+              항목별로 남기기
+            </h2>
+            {sections.map((section) => (
+              <Card key={section.id} id={`write-${section.id}`}>
+                <CardHeader>
+                  <CardTitle className="text-base font-semibold">{section.name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Textarea
+                    aria-label={`${section.name} 기록`}
+                    placeholder={section.prompt}
+                    value={draft.texts[section.id] ?? ""}
+                    onFocus={() => startDraft(draftId)}
+                    onChange={(event) => setDraftText(draftId, section.id, event.target.value)}
+                    className="min-h-32 resize-none leading-relaxed"
+                  />
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        )}
+
+        {!isPlay && hasClues && (
           <ToggleGroup
             type="single"
             variant="outline"
@@ -2628,7 +2752,7 @@ function WriteScreen({
           </ToggleGroup>
         )}
 
-        <div className="flex flex-col gap-6">
+        {!isPlay && <div className="flex flex-col gap-6">
           {groupByAct(visibleNumbers).map(({ act, numbers }) => (
             <section key={act ?? "all"} className="flex flex-col gap-3">
               {act && <ActHeading act={act} />}
@@ -2682,8 +2806,8 @@ function WriteScreen({
                             label={`${number.title} 기록`}
                             clue={clue}
                             value={text}
-                            onFocus={() => startDraft(show.id)}
-                            onChange={(t) => setDraftText(show.id, number.id, t)}
+                            onFocus={() => startDraft(draftId)}
+                            onChange={(t) => setDraftText(draftId, number.id, t)}
                           />
                           <ContextHits
                             show={show}
@@ -2699,7 +2823,7 @@ function WriteScreen({
               })}
             </section>
           ))}
-        </div>
+        </div>}
 
       </div>
     </MobileAppShell>
@@ -2816,7 +2940,7 @@ function ResultScreen({
   const prev = previousRecord(record, records)
   const prevChars = prev ? countChars(prev) : 0
   const has = (r: ShowRecord | undefined, id: string) => r?.entries.some((e) => e.numberId === id) ?? false
-  const compared = [...show.numbers.map((n) => n.id), WHOLE_SHOW].filter((id) => has(record, id) || has(prev, id))
+  const compared = [...writeSections(show).map((n) => n.id), WHOLE_SHOW].filter((id) => has(record, id) || has(prev, id))
   const textsOf = (r: ShowRecord | undefined, id: string) =>
     r?.entries.filter((e) => e.numberId === id).map((e) => e.text) ?? []
   // 같은 시즌을 여러 번 봤다면 이번이 몇 번째인지, 시즌 평균과 비교해 보여 준다.
@@ -2865,7 +2989,10 @@ function ResultScreen({
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-3 gap-2 text-center">
-              <Stat label="기록한 넘버" value={`${countRecordedNumbers(record)}/${show.numbers.length}`} />
+              <Stat
+                label={show.kind === "연극" ? "기록한 항목" : "기록한 넘버"}
+                value={`${countRecordedNumbers(record)}/${writeSections(show).length}`}
+              />
               <Stat label="글자 수" value={chars.toLocaleString("ko-KR")} />
               <Stat label="작성 시간" value={formatDuration(record.durationSec)} />
             </dl>
@@ -3001,7 +3128,7 @@ function RecordCard({ record, onOpen }: { record: ShowRecord; onOpen: (recordId:
               <br />
             </>
           )}
-          넘버 {countRecordedNumbers(record)}개 · {countChars(record).toLocaleString("ko-KR")}자
+          {show.kind === "연극" ? "항목" : "넘버"} {countRecordedNumbers(record)}개 · {countChars(record).toLocaleString("ko-KR")}자
         </CardDescription>
         <CardAction>
           <DeleteRecordDialog record={record}>

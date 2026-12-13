@@ -944,6 +944,22 @@ export function numberName(number: MusicalNumber) {
   return `${number.code ?? number.order}. ${number.title}`
 }
 
+/** 연극은 넘버 대신 이 네 갈래로 감상을 나눠 적는다. */
+export const PLAY_ASPECTS = [
+  { id: "aspect-direction", name: "연출", prompt: "무대, 조명, 음악… 연출에서 기억에 남는 장면이 있나요?" },
+  { id: "aspect-story", name: "스토리", prompt: "이야기에서 가장 인상 깊었던 흐름이나 장면은 무엇이었나요?" },
+  { id: "aspect-line", name: "대사", prompt: "기억에 남는 대사가 있나요?" },
+  { id: "aspect-emotion", name: "감정", prompt: "눈물포인트가 무엇이었나요?" },
+] as const
+
+export type WriteSection = { id: string; name: string; prompt?: string }
+
+/** 관극일기를 나눠 적는 단위. 뮤지컬은 넘버, 연극은 연출·스토리·대사·감정 */
+export function writeSections(show: Show): WriteSection[] {
+  if (show.kind === "연극") return [...PLAY_ASPECTS]
+  return show.numbers.map((n) => ({ id: n.id, name: numberName(n) }))
+}
+
 /** 막 구분이 있는 공연은 1막/2막으로 묶고, 없으면 한 묶음으로 돌려준다. */
 export function groupByAct(list: MusicalNumber[]) {
   const acts = [1, 2] as const

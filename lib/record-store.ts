@@ -20,6 +20,8 @@ export type Draft = {
   startedAt: number | null
   /** 기록 중인 회차 (공연 일정의 performance id) */
   performanceId?: string
+  /** 별점 1~5 (0.5 단위) */
+  rating?: number
 }
 
 export type StoreState = {
@@ -213,6 +215,10 @@ export function setDraftPerformance(showId: string, performanceId: string) {
   updateDraft(showId, (d) => ({ ...d, performanceId }))
 }
 
+export function setDraftRating(showId: string, rating: number | undefined) {
+  updateDraft(showId, (d) => ({ ...d, rating }))
+}
+
 export function startDraft(showId: string) {
   if (draftOf(state, showId).startedAt != null) return
   updateDraft(showId, (d) => ({ ...d, startedAt: Date.now() }))
@@ -258,6 +264,7 @@ export function saveDraft(showId: string, clueFor: (numberId: string) => RecordE
     date: performance?.date ?? TODAY,
     time: performance?.time,
     cast: performance ? pairLabel(performance) : show.cast,
+    rating: draft.rating,
     entries,
     durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
   }

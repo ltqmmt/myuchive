@@ -105,6 +105,8 @@ export type ShowRecord = {
   /** 관람한 회차 시간 HH:MM */
   time?: string
   cast?: string
+  /** 별점 1~5 (0.5 단위) */
+  rating?: number
   entries: RecordEntry[]
   durationSec: number
 }

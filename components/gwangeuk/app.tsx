@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Headphones, Sparkles, UserPlus, UserCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Trash2, X } from "lucide-react"
+import { ArrowRight, Bookmark, Headphones, Sparkles, UserPlus, UserCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Star, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -47,6 +47,7 @@ import {
   removeCustomEntry,
   saveDraft,
   setDraftPerformance,
+  setDraftRating,
   setDraftText,
   startDraft,
   toggleBookmark,
@@ -2156,61 +2157,76 @@ function ShowDetailScreen({
 /* ───────────── 작성 (Aha) ───────────── */
 
 /** 관람 날짜 선택. 기본은 비어 있고, 고르면 그 회차의 출연진이 자동으로 정해진다. */
-function DateBlock({ show, performance }: { show: Show; performance?: Performance }) {
-  const [open, setOpen] = useState(false)
+/** 1단계: 달력을 펼친 채로 두고 날짜(와 같은 날 여러 회차면 시간)를 바로 고른다. */
+function DatePicker({ show, performance }: { show: Show; performance?: Performance }) {
   const playDates = new Set(performancesOf(show).map((p) => p.date))
   const sameDay = performance ? performancesOn(show, performance.date) : []
   return (
-    <div className="flex flex-col gap-3">
-      <Button variant="outline" className="justify-start" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <CalendarDays data-icon="inline-start" strokeWidth={2} aria-hidden />
-        {performance ? formatPerformance(performance) : "공연 날짜 선택"}
-      </Button>
-      {open && (
-        <div className="flex flex-col gap-3 rounded-lg border p-3">
-          <div className="flex justify-center">
-            <Calendar
-              selected={performance ? new Date(`${performance.date}T00:00:00`) : undefined}
-              today={new Date(`${TODAY}T00:00:00`)}
-              disabled={(date) => !playDates.has(toIso(date)) || toIso(date) > TODAY}
-              onSelect={(date) => {
-                if (!date) return
-                const list = performancesOn(show, toIso(date))
-                if (!list.length) return
-                setDraftPerformance(show.id, list[list.length - 1].id)
-                if (list.length === 1) setOpen(false)
-              }}
-            />
-          </div>
-          {sameDay.length > 1 && (
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={performance?.id}
-              onValueChange={(id) => {
-                if (id) {
-                  setDraftPerformance(show.id, id)
-                  setOpen(false)
-                }
-              }}
-              aria-label="공연 시간"
-            >
-              {sameDay.map((p) => (
-                <ToggleGroupItem key={p.id} value={p.id}>
-                  {p.time}
-                </ToggleGroupItem>
+    <div className="flex flex-col gap-2">
+      <div className="flex justify-center">
+        <Calendar
+          selected={performance ? new Date(`${performance.date}T00:00:00`) : undefined}
+          today={new Date(`${TODAY}T00:00:00`)}
+          disabled={(date) => !playDates.has(toIso(date)) || toIso(date) > TODAY}
+          onSelect={(date) => {
+            if (!date) return
+            const list = performancesOn(show, toIso(date))
+            if (list.length) setDraftPerformance(show.id, list[list.length - 1].id)
+          }}
+        />
+      </div>
+      {sameDay.length > 1 && (
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          value={performance?.id}
+          onValueChange={(id) => id && setDraftPerformance(show.id, id)}
+          aria-label="공연 시간"
+        >
+          {sameDay.map((p) => (
+            <ToggleGroupItem key={p.id} value={p.id}>
+              {p.time}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+      <p className="min-h-6 px-1 text-center text-muted-foreground">
+        {performance
+          ? `${formatPerformance(performance)}${performance.pair.length > 0 ? ` · ${pairLabel(performance)}` : ""}`
+          : "관람한 날짜를 골라 주세요"}
+      </p>
+    </div>
+  )
+}
+
+/** 별점. 별의 왼쪽 반을 누르면 0.5점, 오른쪽 반은 1점. 같은 점수를 다시 누르면 지워진다. */
+function StarRating({ value, onChange, size = "size-9" }: { value?: number; onChange?: (v: number | undefined) => void; size?: string }) {
+  const v = value ?? 0
+  return (
+    <div role={onChange ? "radiogroup" : "img"} aria-label={onChange ? "별점" : `별점 ${v}점`} className="flex items-center gap-1">
+      {[1, 2, 3, 4, 5].map((n) => {
+        const fill = v >= n ? 100 : v >= n - 0.5 ? 50 : 0
+        return (
+          <span key={n} className={`relative ${size} shrink-0`}>
+            <Star className="absolute inset-0 size-full text-muted-foreground/30" fill="currentColor" strokeWidth={0} aria-hidden />
+            <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fill}%` }} aria-hidden>
+              <Star className={`${size} text-primary`} fill="currentColor" strokeWidth={0} />
+            </span>
+            {onChange &&
+              [n - 0.5, n].map((score, i) => (
+                <button
+                  key={score}
+                  type="button"
+                  role="radio"
+                  aria-checked={v === score}
+                  aria-label={`${score}점`}
+                  onClick={() => onChange(v === score ? undefined : score)}
+                  className={`absolute inset-y-0 w-1/2 ${i === 0 ? "left-0" : "right-0"}`}
+                />
               ))}
-            </ToggleGroup>
-          )}
-        </div>
-      )}
-      {performance && performance.pair.length > 0 ? (
-        <p className="px-1 text-muted-foreground">이 회차 출연진 · {pairLabel(performance)}</p>
-      ) : (
-        !performance && (
-          <p className="px-1 text-muted-foreground">날짜는 나중에 골라도 돼요. 먼저 기억나는 대로 적어 두세요.</p>
+          </span>
         )
-      )}
+      })}
     </div>
   )
 }
@@ -2288,6 +2304,8 @@ function WriteScreen({
   const [writeTab, setWriteTab] = useState<WriteTab>(hasClues ? "clues" : "all")
   const [focusId, setFocusId] = useState<string | null>(null)
   const [opened, setOpened] = useState<string[]>([])
+  // 1단계(날짜·별점)를 마친 뒤 2단계(감상 쓰기)로. 이미 날짜를 고른 임시저장 글이면 바로 쓰기부터.
+  const [step, setStep] = useState<"info" | "write">(draft.performanceId ? "write" : "info")
   const visibleNumbers = writeTab === "clues" && hasClues ? bookmarkedNumbers : show.numbers
   const nav = useContext(NavCtx)
   const enableNumber = (numberId: string) => {
@@ -2300,6 +2318,7 @@ function WriteScreen({
     apiRef.current = {
       openNumber: (numberId) => {
         // 단서 탭에 없는 넘버라면 전체 순서로 바꿔서 보여 준다.
+        setStep("write")
         if (!visibleNumbers.some((n) => n.id === numberId)) setWriteTab("all")
         enableNumber(numberId)
         window.setTimeout(() => scrollToId(`write-${numberId}`, { center: true }), 30)
@@ -2307,14 +2326,57 @@ function WriteScreen({
     }
   })
 
+  const close = (
+    <MobileToolbarButton aria-label="닫기" onClick={onClose}>
+      <X strokeWidth={2} />
+    </MobileToolbarButton>
+  )
+
+  if (step === "info") {
+    // 1단계: 스크롤 없이 한 화면에서 날짜와 별점만 고른다.
+    return (
+      <MobileAppShell
+        title="오늘의 기록"
+        leading={close}
+        bottomAction={
+          <Button size="md" className="w-full" disabled={!performance} onClick={() => setStep("write")}>
+            다음
+            <ArrowRight data-icon="inline-end" strokeWidth={2} aria-hidden />
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-5 pt-2 break-keep">
+          <div className="flex flex-col gap-1 px-1">
+            <p className="text-muted-foreground">1/2</p>
+            <h1 className="text-xl font-semibold">{show.title}</h1>
+          </div>
+          <DatePicker show={show} performance={performance} />
+          <section aria-labelledby="rating-title" className="flex flex-col items-center gap-2">
+            <h2 id="rating-title" className="font-semibold">
+              오늘 공연은 어땠나요?
+            </h2>
+            <StarRating value={draft.rating} onChange={(v) => setDraftRating(show.id, v)} size="size-10" />
+            <p className="min-h-6 text-sm text-muted-foreground tabular-nums">
+              {draft.rating ? `${draft.rating.toFixed(1)}점` : "별을 눌러 매겨 주세요"}
+            </p>
+          </section>
+        </div>
+      </MobileAppShell>
+    )
+  }
+
+  const firstEntry = freeEntries[0] ?? ({ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" } as CustomEntry)
+  const firstId = () => (firstEntry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : firstEntry.id)
+
   return (
     <MobileAppShell
       title="오늘의 기록"
       leading={
-        <MobileToolbarButton aria-label="닫기" onClick={onClose}>
-          <X strokeWidth={2} />
+        <MobileToolbarButton aria-label="날짜·별점으로" onClick={() => setStep("info")}>
+          <ChevronLeft strokeWidth={2} />
         </MobileToolbarButton>
       }
+      trailing={close}
       bottomAction={
         <div className="flex w-full flex-col gap-2">
           {canSave && !performance && (
@@ -2336,58 +2398,32 @@ function WriteScreen({
         </div>
       }
     >
-      <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
-        {wishNames.length > 0 && (
-          <div className="flex flex-col gap-1 rounded-lg bg-muted p-3">
-            <p className="font-semibold">관람 전에 기대했던 넘버</p>
-            <p className="text-muted-foreground">{wishNames.join(" · ")}</p>
-            <p className="text-muted-foreground">기대와 실제 감상이 어땠는지 적어 보세요.</p>
-          </div>
-        )}
-        <div className="flex flex-col gap-3 px-1">
-          <h1 className="text-xl font-semibold">{show.title}</h1>
-          <DateBlock show={show} performance={performance} />
-          {show.numbers.length > 0 && (
-            <Progress
-              value={(filled / show.numbers.length) * 100}
-              aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
-            />
-          )}
-        </div>
-
-        <section className="flex flex-col gap-3" aria-labelledby="free-write-title">
-        <h2 id="free-write-title" className="px-1 text-lg font-semibold">
-          기억나는 대로 먼저 써보세요
-        </h2>
-        {/* 쓴 감상이 없어도 빈 칸 하나를 열어 둔다. 첫 글자를 쓰는 순간 실제 감상으로 저장된다.
-            첫 칸은 key를 고정해 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
-        {(freeEntries.length > 0 ? freeEntries : [{ id: NEW_ENTRY, numberId: WHOLE_SHOW, text: "" } as CustomEntry]).map((entry, index) => (
-          <Card key={index === 0 ? "first" : entry.id}>
-            {/* 연극은 넘버 선택이 없어 '내 감상 N' 제목도 두지 않는다. */}
-            {(!isPlay || entry.id !== NEW_ENTRY) && <CardHeader>
-              {!isPlay && <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>}
-              {entry.id !== NEW_ENTRY && <CardAction>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`내 감상 ${index + 1} 삭제`}
-                  className="text-muted-foreground"
-                  onClick={() => removeCustomEntry(show.id, entry.id)}
-                >
-                  <Trash2 strokeWidth={2} aria-hidden />
-                </Button>
-              </CardAction>}
-            </CardHeader>}
-            <CardContent className="flex flex-col gap-3">
-              {show.numbers.length > 0 && <Select
-                value={entry.numberId}
+      {/* 첫 화면은 작성 칸이 보이는 높이를 모두 차지한다(본문 영역의 바로 아래 자식이라 min-h-full이 화면 높이가 된다).
+          단서·넘버별 기록은 그 아래로 이어진다. */}
+        <section aria-label="내 감상" className="flex min-h-full flex-col gap-3 pt-1 break-keep">
+          <button
+            type="button"
+            onClick={() => setStep("info")}
+            className="flex items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-2 text-left"
+            aria-label="날짜·별점 바꾸기"
+          >
+            <span className="min-w-0 truncate text-sm">
+              <span className="font-semibold">{show.title}</span>
+              <span className="text-muted-foreground"> · {performance ? formatPerformance(performance) : "날짜 미선택"}</span>
+            </span>
+            {draft.rating ? <StarRating value={draft.rating} size="size-3.5" /> : <span className="shrink-0 text-xs text-muted-foreground">별점 없음</span>}
+          </button>
+          <div className="flex gap-2">
+            {show.numbers.length > 0 && (
+              <Select
+                value={firstEntry.numberId}
                 onValueChange={(numberId) =>
-                  entry.id === NEW_ENTRY
+                  firstEntry.id === NEW_ENTRY
                     ? updateCustomEntry(show.id, addCustomEntry(show.id, numberId), { numberId })
-                    : updateCustomEntry(show.id, entry.id, { numberId })
+                    : updateCustomEntry(show.id, firstEntry.id, { numberId })
                 }
               >
-                <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
+                <SelectTrigger className="min-w-0 flex-1" aria-label="내 감상 1의 넘버">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -2398,28 +2434,92 @@ function WriteScreen({
                     </SelectItem>
                   ))}
                 </SelectContent>
-              </Select>}
-              <ToneToggle
-                value={entry.tone}
-                label={`내 감상 ${index + 1}`}
-                onChange={(tone) =>
-                  updateCustomEntry(show.id, entry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : entry.id, { tone })
-                }
-              />
-              <Textarea
-                aria-label={`내 감상 ${index + 1}`}
-                autoFocus={entry.id === focusId}
-                placeholder={index === 0 ? "장면, 대사, 배우, 그날의 기분… 순서 상관없이 적어 두세요." : undefined}
-                value={entry.text}
-                onChange={(event) => {
-                  const id = entry.id === NEW_ENTRY ? addCustomEntry(show.id, WHOLE_SHOW) : entry.id
-                  updateCustomEntry(show.id, id, { text: event.target.value })
-                }}
-                className="min-h-32 resize-none leading-relaxed"
-              />
-            </CardContent>
-          </Card>
-        ))}
+              </Select>
+            )}
+            {freeEntries.length > 1 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="내 감상 1 삭제"
+                className="text-muted-foreground"
+                onClick={() => removeCustomEntry(show.id, firstEntry.id)}
+              >
+                <Trash2 strokeWidth={2} aria-hidden />
+              </Button>
+            )}
+          </div>
+          <ToneToggle value={firstEntry.tone} label="내 감상 1" onChange={(tone) => updateCustomEntry(show.id, firstId(), { tone })} />
+          {/* key를 고정해 첫 글자로 감상이 저장되는 순간에도 입력창이 다시 그려지지 않게(포커스 유지) 한다. */}
+          <Textarea
+            key="first"
+            aria-label="내 감상 1"
+            placeholder="기억나는 대로 먼저 써 보세요. 장면, 대사, 배우, 그날의 기분… 순서는 상관없어요."
+            value={firstEntry.text}
+            onChange={(event) => updateCustomEntry(show.id, firstId(), { text: event.target.value })}
+            className="min-h-64 flex-1 resize-none leading-relaxed"
+          />
+        </section>
+
+      <div className="flex flex-col gap-6 pt-6 pb-6 break-keep">
+
+        {wishNames.length > 0 && (
+          <div className="flex flex-col gap-1 rounded-lg bg-muted p-3">
+            <p className="font-semibold">관람 전에 기대했던 넘버</p>
+            <p className="text-muted-foreground">{wishNames.join(" · ")}</p>
+            <p className="text-muted-foreground">기대와 실제 감상이 어땠는지 적어 보세요.</p>
+          </div>
+        )}
+
+        {freeEntries.length > 1 && (
+          <section className="flex flex-col gap-3" aria-label="더 쓴 감상">
+            {freeEntries.slice(1).map((entry, i) => {
+              const index = i + 1
+              return (
+                <Card key={entry.id}>
+                  <CardHeader>
+                    {!isPlay && <CardTitle className="text-base font-semibold">내 감상 {index + 1}</CardTitle>}
+                    <CardAction>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`내 감상 ${index + 1} 삭제`}
+                        className="text-muted-foreground"
+                        onClick={() => removeCustomEntry(show.id, entry.id)}
+                      >
+                        <Trash2 strokeWidth={2} aria-hidden />
+                      </Button>
+                    </CardAction>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3">
+                    {show.numbers.length > 0 && (
+                      <Select value={entry.numberId} onValueChange={(numberId) => updateCustomEntry(show.id, entry.id, { numberId })}>
+                        <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 넘버`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={WHOLE_SHOW}>공연 전체</SelectItem>
+                          {show.numbers.map((number) => (
+                            <SelectItem key={number.id} value={number.id}>
+                              {numberName(number)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                    <ToneToggle value={entry.tone} label={`내 감상 ${index + 1}`} onChange={(tone) => updateCustomEntry(show.id, entry.id, { tone })} />
+                    <Textarea
+                      aria-label={`내 감상 ${index + 1}`}
+                      autoFocus={entry.id === focusId}
+                      value={entry.text}
+                      onChange={(event) => updateCustomEntry(show.id, entry.id, { text: event.target.value })}
+                      className="min-h-48 resize-none leading-relaxed"
+                    />
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </section>
+        )}
 
         {freeEntries.length > 0 && (
           <Button variant="secondary" className="w-full" onClick={() => setFocusId(addCustomEntry(show.id, WHOLE_SHOW))}>
@@ -2427,7 +2527,6 @@ function WriteScreen({
             감상 하나 더 쓰기
           </Button>
         )}
-        </section>
 
         {savedWhole.length > 0 && (
           // 넘버에 묶이지 않은(연극 등) 저장한 후기를 단서로 보여 주고, 바로 아래에 내 기억을 적게 한다.
@@ -2463,6 +2562,13 @@ function WriteScreen({
           </section>
         )}
 
+
+        {show.numbers.length > 0 && (
+          <Progress
+            value={(filled / show.numbers.length) * 100}
+            aria-label={`${show.numbers.length}개 넘버 중 ${filled}개 기록`}
+          />
+        )}
 
         {hasClues && (
           <ToggleGroup
@@ -2700,6 +2806,12 @@ function ResultScreen({
               {record.time && ` ${record.time}`}
             </CardTitle>
             {record.cast && <CardDescription>{record.cast}</CardDescription>}
+            {record.rating != null && (
+              <div className="flex items-center gap-2 pt-1">
+                <StarRating value={record.rating} size="size-4" />
+                <span className="text-sm font-medium tabular-nums">{record.rating.toFixed(1)}</span>
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-3 gap-2 text-center">

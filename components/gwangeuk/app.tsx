@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Calendar } from "@/components/ui/calendar"
+import { CheerBar } from "@/components/gwangeuk/cheer-bar"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -1961,6 +1962,10 @@ function ShowDetailScreen({
         (!query || r.body.toLowerCase().includes(query.toLowerCase())),
     ),
   }
+  // 오늘 공연이 있는 작품만 응원 바를 띄운다. 같은 날 여러 회차면 아직 시작 전인 가장 빠른 회차, 다 지났으면 마지막 회차.
+  const todayPerformances = performancesOn(show, TODAY)
+  const nowTime = new Date().toTimeString().slice(0, 5)
+  const cheerPerformance = todayPerformances.find((p) => p.time > nowTime) ?? todayPerformances.at(-1)
   const numbers = picked.length > 0 || query ? actNumbers.filter((n) => view.reviews.some((r) => r.numberId === n.id)) : actNumbers
 
   return (
@@ -1975,6 +1980,8 @@ function ShowDetailScreen({
           setPicked([])
         }}
       />
+
+      {cheerPerformance && <CheerBar key={cheerPerformance.id} performance={cheerPerformance} />}
 
       {hasIntermission && (
         <div id="act-tabs" role="group" aria-label="막 선택" className="flex gap-4 px-1">

@@ -450,9 +450,10 @@ export function GwangeukApp() {
           focusGroup={recordGroup}
           onExplore={() => setTab("explore")}
           onOpen={(recordId) => setView({ name: "result", recordId, justSaved: false })}
+          onOpenDraft={openDraft}
         />
       )}
-      {tab === "account" && <AccountScreen />}
+      {tab === "account" && <AccountScreen store={store} onTab={setTab} />}
       {draftPicker && (
         <DraftPickerSheet
           show={getShow(draftPicker)}
@@ -465,6 +466,7 @@ export function GwangeukApp() {
       {tab === "bookmarks" && (
         <BookmarksScreen
           store={store}
+          onWrite={openWrite}
           onExplore={() => {
             setExploreShowId(null)
             setTab("explore")
@@ -3219,17 +3221,98 @@ function SeasonSummaryCard({ stats, onOpen }: { stats: SeasonStats; onOpen: (rec
 
 const GROUP_PREVIEW = 3
 
+/** 내 기록 맨 위 요약: 지금까지 몇 번, 몇 작품을 봤고 별점·글은 얼마나 남겼는지 */
+function RecordsOverview({ records }: { records: ShowRecord[] }) {
+  const showCount = new Set(records.map((r) => r.showId)).size
+  const rated = records.filter((r) => r.rating != null)
+  const average = rated.length ? rated.reduce((sum, r) => sum + r.rating!, 0) / rated.length : undefined
+  const chars = records.reduce((sum, r) => sum + countChars(r), 0)
+  // 가장 많이 본 공연(같으면 최근에 본 쪽). 두 번 이상 봤을 때만 보여 준다.
+  const byShow = new Map<string, number>()
+  for (const r of records) byShow.set(r.showId, (byShow.get(r.showId) ?? 0) + 1)
+  const latest = [...records].sort((a, b) => b.date.localeCompare(a.date))
+  const top = latest.reduce<{ id: string; n: number } | undefined>((best, r) => {
+    const n = byShow.get(r.showId)!
+    return !best || n > best.n ? { id: r.showId, n } : best
+  }, undefined)
+  const month = TODAY.slice(0, 7)
+  const thisMonth = records.filter((r) => r.date.startsWith(month)).length
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <dl className="grid grid-cols-3 gap-3">
+          <Stat label="관람" value={`${records.length}회`} />
+          <Stat label="작품" value={`${showCount}개`} />
+          <Stat label="평균 별점" value={average != null ? average.toFixed(1) : "–"} />
+        </dl>
+        <div className="flex flex-col gap-1 border-t pt-3 text-sm text-muted-foreground">
+          <p>
+            이번 달 <span className="font-semibold text-foreground">{thisMonth}회</span> 관람 · 지금까지{" "}
+            <span className="font-semibold text-foreground">{chars.toLocaleString("ko-KR")}자</span> 기록
+          </p>
+          {top && top.n >= 2 && (
+            <p>
+              가장 많이 본 공연은 <span className="font-semibold text-foreground">「{getShow(top.id).title}」</span>, {top.n}회예요
+            </p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** 저장하지 않고 닫은 관극일기. 공연 상관없이 최근에 고친 순으로 모아 바로 이어 쓰게 한다. */
+function DraftList({ store, onOpenDraft }: { store: StoreState; onOpenDraft: (draftId: string) => void }) {
+  const list = Object.entries(store.drafts)
+    .filter(([, d]) => draftHasText(d))
+    .sort(([, a], [, b]) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0))
+  if (list.length === 0) return null
+  return (
+    <section aria-labelledby="drafts-title" className="flex flex-col gap-2">
+      <h2 id="drafts-title" className="px-1 text-lg font-semibold">
+        쓰다 만 관극일기 {list.length}
+      </h2>
+      {list.map(([id, draft]) => {
+        const show = getShow(showIdOfDraft(id))
+        const performance = findPerformance(show, draft.performanceId)
+        const firstText =
+          draft.custom.find((e) => e.text.trim())?.text ?? Object.values(draft.texts).find((t) => t.trim()) ?? ""
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onOpenDraft(id)}
+            className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2.5 text-left"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-sm font-semibold">
+                {show.title}
+                <span className="font-normal text-muted-foreground"> · {performance ? formatPerformance(performance) : "날짜 미선택"}</span>
+              </span>
+              <span className="truncate text-sm text-muted-foreground">{firstText}</span>
+              <span className="text-xs text-muted-foreground">{formatEdited(draft.updatedAt)} 수정</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-primary">이어 쓰기</span>
+          </button>
+        )
+      })}
+    </section>
+  )
+}
+
 function RecordsScreen({
   store,
   focusGroup,
   onExplore,
   onOpen,
+  onOpenDraft,
 }: {
   store: StoreState
   /** 공연 상세의 '내 관람'에서 들어왔을 때 펼쳐 보여 줄 묶음 ("showId|seasonId") */
   focusGroup?: string | null
   onExplore: () => void
   onOpen: (recordId: string) => void
+  onOpenDraft: (draftId: string) => void
 }) {
   const groups = groupRecordsBySeason(store.records)
   const keyOf = (g: SeasonStats) => `${g.show.id}|${g.season?.id ?? ""}`
@@ -3240,12 +3323,16 @@ function RecordsScreen({
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       <MobileScreenHeading>내 기록</MobileScreenHeading>
+      {groups.length > 0 && <RecordsOverview records={store.records} />}
+      <DraftList store={store} onOpenDraft={onOpenDraft} />
       {groups.length === 0 ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">아직 남긴 기록이 없어요</CardTitle>
             <CardDescription className="leading-relaxed">
-              탐색에서 공연을 고르고 오늘 공연을 기록해 보세요.
+              {store.bookmarks.length > 0
+                ? `북마크한 후기 ${store.bookmarks.length}개가 있어요. 공연을 보고 관극일기를 쓰면 이 후기들이 기억을 떠올릴 단서로 함께 보여요.`
+                : "관람 전에 마음에 드는 후기를 북마크해 두면, 공연을 보고 관극일기를 쓸 때 기억을 떠올릴 단서로 함께 보여요."}
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -3288,7 +3375,7 @@ function RecordsScreen({
 
 /* ───────────── 북마크함 ───────────── */
 
-function BookmarksScreen({ store, onExplore }: { store: StoreState; onExplore: () => void }) {
+function BookmarksScreen({ store, onExplore, onWrite }: { store: StoreState; onExplore: () => void; onWrite: (showId: string) => void }) {
   const groups = shows
     .map((show) => ({
       show,
@@ -3316,11 +3403,28 @@ function BookmarksScreen({ store, onExplore }: { store: StoreState; onExplore: (
           </CardFooter>
         </Card>
       ) : (
-        groups.map(({ show, saved }) => (
+        groups.map(({ show, saved }) => {
+          // 넘버에 묶이지 않은 후기(연극 등)는 넘버별 묶음에 안 잡혀 사라지던 문제 → 따로 모아 보여 준다.
+          const loose = saved.filter((review) => !show.numbers.some((n) => n.id === review.numberId))
+          return (
           <section key={show.id} aria-labelledby={`bm-${show.id}`} className="flex flex-col gap-4">
-            <h2 id={`bm-${show.id}`} className="px-1 text-xl font-semibold">
-              {show.title}
-            </h2>
+            <div className="flex items-center justify-between gap-3 px-1">
+              <h2 id={`bm-${show.id}`} className="min-w-0 text-xl font-semibold">
+                {show.title} <span className="text-base font-medium text-muted-foreground tabular-nums">{saved.length}</span>
+              </h2>
+              {/* 북마크는 관극일기의 단서라, 공연을 보고 왔으면 여기서 바로 쓰러 간다. */}
+              <Button size="sm" variant="secondary" className="shrink-0" onClick={() => onWrite(show.id)}>
+                <NotebookPen data-icon="inline-start" strokeWidth={2} aria-hidden />
+                관극일기 쓰기
+              </Button>
+            </div>
+            {loose.length > 0 && (
+              <div className="flex flex-col gap-3">
+                {loose.map((review) => (
+                  <ReviewCard key={review.id} review={review} show={show} store={store} />
+                ))}
+              </div>
+            )}
             {show.numbers
               .filter((number) => saved.some((review) => review.numberId === number.id))
               .map((number) => (
@@ -3336,7 +3440,8 @@ function BookmarksScreen({ store, onExplore }: { store: StoreState; onExplore: (
                 </div>
               ))}
           </section>
-        ))
+          )
+        })
       )}
     </div>
   )
@@ -3344,9 +3449,16 @@ function BookmarksScreen({ store, onExplore }: { store: StoreState; onExplore: (
 
 /* ───────────── 내 정보 (계정) ───────────── */
 
-function AccountScreen() {
+function AccountScreen({ store, onTab }: { store: StoreState; onTab: (tab: Tab) => void }) {
   const user = useAuthUser()
   const [pending, setPending] = useState(false)
+  const nav = useContext(NavCtx)
+  const activity: { label: string; value: number; tab?: Tab }[] = [
+    { label: "관극일기", value: store.records.length, tab: "records" },
+    { label: "북마크", value: store.bookmarks.length, tab: "bookmarks" },
+    { label: "좋아요", value: store.likes.length },
+    { label: "팔로우", value: store.follows.length },
+  ]
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       <MobileScreenHeading>내 정보</MobileScreenHeading>
@@ -3399,6 +3511,51 @@ function AccountScreen() {
           </CardFooter>
         </Card>
       )}
+
+      <section aria-labelledby="activity-title" className="flex flex-col gap-2">
+        <h2 id="activity-title" className="px-1 text-lg font-semibold">
+          내 활동
+        </h2>
+        <div className="grid grid-cols-4 gap-2">
+          {activity.map((a) => {
+            const body = (
+              <>
+                <span className="text-lg font-semibold tabular-nums">{a.value.toLocaleString("ko-KR")}</span>
+                <span className="text-xs text-muted-foreground">{a.label}</span>
+              </>
+            )
+            const cls = "flex flex-col items-center gap-0.5 rounded-xl bg-muted/60 py-3"
+            return a.tab ? (
+              <button key={a.label} type="button" className={cls} onClick={() => onTab(a.tab!)}>
+                {body}
+              </button>
+            ) : (
+              <div key={a.label} className={cls}>
+                {body}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section aria-labelledby="follows-title" className="flex flex-col gap-2">
+        <h2 id="follows-title" className="px-1 text-lg font-semibold">
+          팔로우한 관객
+        </h2>
+        {store.follows.length === 0 ? (
+          <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+            후기 작성자의 프로필에서 팔로우하면, 취향이 맞는 관객을 여기서 다시 찾을 수 있어요.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {store.follows.map((author) => (
+              <Button key={author} size="sm" variant="outline" onClick={() => nav.openProfile(author)}>
+                {author}
+              </Button>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }

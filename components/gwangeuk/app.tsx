@@ -2234,8 +2234,9 @@ function DatePicker({ show, draftId, performance }: { show: Show; draftId: strin
   const sameDay = performance ? performancesOn(show, performance.date) : []
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex justify-center">
+      <div className="flex">
         <Calendar
+          wide
           selected={performance ? new Date(`${performance.date}T00:00:00`) : undefined}
           today={new Date(`${TODAY}T00:00:00`)}
           disabled={(date) => !playDates.has(toIso(date)) || toIso(date) > TODAY}
@@ -2310,9 +2311,9 @@ const TONES: { value: Tone; label: string; on: string; dot: string; text: string
 
 /** 정보/호/불호 토글. 같은 쪽을 다시 누르면 선택이 풀린다. */
 function ToneToggle({ value, label, onChange }: { value?: Tone; label: string; onChange: (tone: Tone | undefined) => void }) {
-  const base = "flex h-9 flex-1 items-center justify-center rounded-full border text-sm font-semibold transition-colors"
+  const base = "flex h-8 flex-1 items-center justify-center rounded-full border text-sm font-semibold transition-colors"
   return (
-    <div role="group" aria-label={`${label} 성격`} className="flex gap-2">
+    <div role="group" aria-label={`${label} 성격`} className="flex gap-1.5">
       {TONES.map((t) => (
         <button
           key={t.value}
@@ -2539,7 +2540,7 @@ function WriteScreen({
     >
       {/* 첫 화면은 작성 칸이 보이는 높이를 모두 차지한다(본문 영역의 바로 아래 자식이라 min-h-full이 화면 높이가 된다).
           단서·넘버별 기록은 그 아래로 이어진다. */}
-        <section aria-label="내 감상" className="flex min-h-full flex-col gap-3 pt-1 break-keep">
+        <section aria-label="내 감상" className="flex min-h-full flex-col gap-2 pt-1 break-keep">
           <button
             type="button"
             onClick={() => setStep("info")}
@@ -2562,7 +2563,7 @@ function WriteScreen({
                     : updateCustomEntry(draftId, firstEntry.id, { numberId })
                 }
               >
-                <SelectTrigger className="min-w-0 flex-1" aria-label={`내 감상 1의 ${isPlay ? "항목" : "넘버"}`}>
+                <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={`내 감상 1의 ${isPlay ? "항목" : "넘버"}`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -2578,7 +2579,7 @@ function WriteScreen({
             {freeEntries.length > 1 && (
               <Button
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 aria-label="내 감상 1 삭제"
                 className="text-muted-foreground"
                 onClick={() => removeCustomEntry(draftId, firstEntry.id)}
@@ -2598,7 +2599,7 @@ function WriteScreen({
             }
             value={firstEntry.text}
             onChange={(event) => updateCustomEntry(draftId, firstId(), { text: event.target.value })}
-            className="min-h-64 flex-1 resize-none leading-relaxed"
+            className="mt-1 min-h-64 flex-1 resize-none py-3 leading-relaxed"
           />
         </section>
 
@@ -2613,7 +2614,7 @@ function WriteScreen({
         )}
 
         {freeEntries.length > 1 && (
-          <section className="flex flex-col gap-3" aria-label="더 쓴 감상">
+          <section className="flex flex-col gap-2" aria-label="더 쓴 감상">
             {freeEntries.slice(1).map((entry, i) => {
               const index = i + 1
               return (
@@ -2632,10 +2633,10 @@ function WriteScreen({
                       </Button>
                     </CardAction>
                   </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
+                  <CardContent className="flex flex-col gap-2">
                     {sections.length > 0 && (
                       <Select value={entry.numberId} onValueChange={(numberId) => updateCustomEntry(draftId, entry.id, { numberId })}>
-                        <SelectTrigger className="w-full" aria-label={`내 감상 ${index + 1}의 ${isPlay ? "항목" : "넘버"}`}>
+                        <SelectTrigger size="sm" className="w-full" aria-label={`내 감상 ${index + 1}의 ${isPlay ? "항목" : "넘버"}`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -2655,7 +2656,7 @@ function WriteScreen({
                       autoFocus={entry.id === focusId}
                       value={entry.text}
                       onChange={(event) => updateCustomEntry(draftId, entry.id, { text: event.target.value })}
-                      className="min-h-48 resize-none leading-relaxed"
+                      className="mt-1 min-h-48 resize-none py-3 leading-relaxed"
                     />
                   </CardContent>
                 </Card>

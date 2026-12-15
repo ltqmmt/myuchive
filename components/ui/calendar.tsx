@@ -10,12 +10,15 @@ function Calendar({
   language = "ko",
   today,
   disabled,
+  wide = false,
 }: {
   selected?: Date
   onSelect: (date: Date | undefined) => void
   language?: "ko" | "en"
   disabled?: (date: Date) => boolean
   today?: Date
+  /** true면 부모 너비를 꽉 채우고 날짜 칸도 키운다(작성 화면처럼 달력을 펼쳐 두는 곳). */
+  wide?: boolean
 }) {
   return (
     <DayPicker
@@ -28,7 +31,7 @@ function Calendar({
       locale={language === "ko" ? ko : enUS}
       showOutsideDays
       classNames={{
-        root: "relative w-full max-w-64 text-sm",
+        root: wide ? "relative w-full text-base" : "relative w-full max-w-64 text-sm",
         months: "relative",
         month: "w-full",
         month_caption: "flex h-8 items-center justify-center",
@@ -39,10 +42,9 @@ function Calendar({
         button_next:
           "grid size-8 place-items-center rounded-full hover:bg-tab-muted focus-visible:ring-2 focus-visible:ring-ring",
         month_grid: "w-full table-fixed border-collapse",
-        weekday: "h-6 text-xs font-normal text-muted-foreground",
-        day: "h-7 p-0 text-center",
-        day_button:
-          "mx-auto grid size-7 place-items-center rounded-full hover:bg-tab-muted focus-visible:ring-2 focus-visible:ring-ring",
+        weekday: wide ? "h-7 text-sm font-normal text-muted-foreground" : "h-6 text-xs font-normal text-muted-foreground",
+        day: wide ? "h-9 p-0 text-center" : "h-7 p-0 text-center",
+        day_button: `mx-auto grid ${wide ? "size-8" : "size-7"} place-items-center rounded-full hover:bg-tab-muted focus-visible:ring-2 focus-visible:ring-ring`,
         selected: "[&>button]:bg-primary [&>button]:text-primary-foreground",
         today: "font-bold",
         outside: "text-muted-foreground/50",

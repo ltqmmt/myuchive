@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Calendar } from "@/components/ui/calendar"
 import { CheerBar } from "@/components/gwangeuk/cheer-bar"
+import { Onboarding, useOnboarding } from "@/components/gwangeuk/onboarding"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -132,7 +133,7 @@ function useMyTaste(store: StoreState): Vec {
   }, [store.bookmarks, store.records])
 }
 
-type Tab = "explore" | "records" | "bookmarks" | "account"
+type Tab = "explore" | "records" | "bookmarks"
 type View =
   | { name: "tabs" }
   | { name: "write"; draftId: string }
@@ -257,6 +258,7 @@ export function GwangeukApp() {
   // 내 기록 탭에서 펼쳐 보여 줄 공연·시즌 묶음
   const [recordGroup, setRecordGroup] = useState<string | null>(null)
   const myTaste = useMyTaste(store)
+  const onboarding = useOnboarding()
   const writeApi = useRef<WriteApi | null>(null)
   const scrollAnchor = useRef<HTMLDivElement>(null)
   // 탭 화면들은 앱 셸의 스크롤 영역 하나를 함께 쓴다. 화면(탭, 공연 상세)마다 위치를 따로 기억해
@@ -382,6 +384,7 @@ export function GwangeukApp() {
     <NavCtx.Provider value={nav}>
     <TasteCtx.Provider value={myTaste}>
     <Toast message={toast} onDismiss={() => setToast("")} duration={3500} />
+    {onboarding.open && <Onboarding onClose={onboarding.close} />}
     {sub && <SubScreen sub={sub} store={store} />}
     <div hidden={!!sub}>
     <MobileAppShell
@@ -412,14 +415,14 @@ export function GwangeukApp() {
         },
         items: [
           { value: "explore", label: "탐색", icon: <Compass strokeWidth={2} /> },
-          { value: "records", label: "내 기록", icon: <NotebookPen strokeWidth={2} /> },
           {
             value: "bookmarks",
             label: "북마크함",
             icon: <Bookmark strokeWidth={2} />,
             badge: store.bookmarks.length || undefined,
           },
-          { value: "account", label: "내 정보", icon: <CircleUser strokeWidth={2} /> },
+          // 내 기록과 내 정보를 마이페이지 하나로 합쳤다.
+          { value: "records", label: "마이페이지", icon: <CircleUser strokeWidth={2} /> },
         ],
       }}
     >
@@ -451,9 +454,10 @@ export function GwangeukApp() {
           onExplore={() => setTab("explore")}
           onOpen={(recordId) => setView({ name: "result", recordId, justSaved: false })}
           onOpenDraft={openDraft}
+          onTab={setTab}
+          onGuide={onboarding.show}
         />
       )}
-      {tab === "account" && <AccountScreen store={store} onTab={setTab} />}
       {draftPicker && (
         <DraftPickerSheet
           show={getShow(draftPicker)}
@@ -2961,7 +2965,7 @@ function ResultScreen({
     <MobileAppShell
       title={formatDate(record.date)}
       leading={
-        <MobileToolbarButton aria-label="내 기록으로" onClick={onBack}>
+        <MobileToolbarButton aria-label="마이페이지로" onClick={onBack}>
           <X strokeWidth={2} />
         </MobileToolbarButton>
       }
@@ -3078,7 +3082,7 @@ function ResultScreen({
         </section>
 
         <Button variant="tertiary" className="w-full" onClick={onBack}>
-          내 기록 보기
+          마이페이지로
           <ArrowRight data-icon="inline-end" strokeWidth={2} aria-hidden />
         </Button>
       </div>
@@ -3138,7 +3142,7 @@ function RecordCard({ record, onOpen }: { record: ShowRecord; onOpen: (recordId:
               <br />
             </>
           )}
-          {show.kind === "연극" ? "항목" : "넘버"} {countRecordedNumbers(record)}개 · {countChars(record).toLocaleString("ko-KR")}자
+          {show.kind === "연극" ? "항목" : "넘버"} {countRecordedNumbers(record)}개 기록
         </CardDescription>
         <CardAction>
           <DeleteRecordDialog record={record}>
@@ -3221,12 +3225,12 @@ function SeasonSummaryCard({ stats, onOpen }: { stats: SeasonStats; onOpen: (rec
 
 const GROUP_PREVIEW = 3
 
-/** 내 기록 맨 위 요약: 지금까지 몇 번, 몇 작품을 봤고 별점·글은 얼마나 남겼는지 */
-function RecordsOverview({ records }: { records: ShowRecord[] }) {
+/** 마이페이지 맨 위 요약: 관람·작품·평균 별점·북마크와 이번 달 관람, 가장 많이 본 공연 */
+function RecordsOverview({ store, onTab }: { store: StoreState; onTab: (tab: Tab) => void }) {
+  const records = store.records
   const showCount = new Set(records.map((r) => r.showId)).size
   const rated = records.filter((r) => r.rating != null)
   const average = rated.length ? rated.reduce((sum, r) => sum + r.rating!, 0) / rated.length : undefined
-  const chars = records.reduce((sum, r) => sum + countChars(r), 0)
   // 가장 많이 본 공연(같으면 최근에 본 쪽). 두 번 이상 봤을 때만 보여 준다.
   const byShow = new Map<string, number>()
   for (const r of records) byShow.set(r.showId, (byShow.get(r.showId) ?? 0) + 1)
@@ -3235,27 +3239,45 @@ function RecordsOverview({ records }: { records: ShowRecord[] }) {
     const n = byShow.get(r.showId)!
     return !best || n > best.n ? { id: r.showId, n } : best
   }, undefined)
-  const month = TODAY.slice(0, 7)
-  const thisMonth = records.filter((r) => r.date.startsWith(month)).length
+  const thisMonth = records.filter((r) => r.date.startsWith(TODAY.slice(0, 7))).length
+  const stats: { label: string; value: string; tab?: Tab }[] = [
+    { label: "관람", value: `${records.length}회` },
+    { label: "작품", value: `${showCount}개` },
+    { label: "평균 별점", value: average != null ? average.toFixed(1) : "–" },
+    { label: "북마크", value: `${store.bookmarks.length}`, tab: "bookmarks" },
+  ]
   return (
     <Card>
-      <CardContent className="flex flex-col gap-4">
-        <dl className="grid grid-cols-3 gap-3">
-          <Stat label="관람" value={`${records.length}회`} />
-          <Stat label="작품" value={`${showCount}개`} />
-          <Stat label="평균 별점" value={average != null ? average.toFixed(1) : "–"} />
+      <CardContent className="flex flex-col gap-3">
+        <dl className="grid grid-cols-4 gap-2">
+          {stats.map((st) => {
+            const body = (
+              <>
+                <dt className="text-xs text-muted-foreground">{st.label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{st.value}</dd>
+              </>
+            )
+            return st.tab ? (
+              <button key={st.label} type="button" onClick={() => onTab(st.tab!)} className="flex flex-col items-center gap-0.5 text-center">
+                {body}
+              </button>
+            ) : (
+              <div key={st.label} className="flex flex-col items-center gap-0.5 text-center">
+                {body}
+              </div>
+            )
+          })}
         </dl>
-        <div className="flex flex-col gap-1 border-t pt-3 text-sm text-muted-foreground">
-          <p>
-            이번 달 <span className="font-semibold text-foreground">{thisMonth}회</span> 관람 · 지금까지{" "}
-            <span className="font-semibold text-foreground">{chars.toLocaleString("ko-KR")}자</span> 기록
+        {records.length > 0 && (
+          <p className="border-t pt-3 text-sm text-muted-foreground">
+            이번 달 <span className="font-semibold text-foreground">{thisMonth}회</span> 관람
+            {top && top.n >= 2 && (
+              <>
+                {" · "}최다 관람 <span className="font-semibold text-foreground">「{getShow(top.id).title}」 {top.n}회</span>
+              </>
+            )}
           </p>
-          {top && top.n >= 2 && (
-            <p>
-              가장 많이 본 공연은 <span className="font-semibold text-foreground">「{getShow(top.id).title}」</span>, {top.n}회예요
-            </p>
-          )}
-        </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -3306,6 +3328,8 @@ function RecordsScreen({
   onExplore,
   onOpen,
   onOpenDraft,
+  onTab,
+  onGuide,
 }: {
   store: StoreState
   /** 공연 상세의 '내 관람'에서 들어왔을 때 펼쳐 보여 줄 묶음 ("showId|seasonId") */
@@ -3313,6 +3337,9 @@ function RecordsScreen({
   onExplore: () => void
   onOpen: (recordId: string) => void
   onOpenDraft: (draftId: string) => void
+  onTab: (tab: Tab) => void
+  /** 작성법 안내 다시 보기 */
+  onGuide: () => void
 }) {
   const groups = groupRecordsBySeason(store.records)
   const keyOf = (g: SeasonStats) => `${g.show.id}|${g.season?.id ?? ""}`
@@ -3322,9 +3349,11 @@ function RecordsScreen({
   }, [focusGroup])
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
-      <MobileScreenHeading>내 기록</MobileScreenHeading>
-      {groups.length > 0 && <RecordsOverview records={store.records} />}
+      <MobileScreenHeading>마이페이지</MobileScreenHeading>
+      <AccountCard />
+      <RecordsOverview store={store} onTab={onTab} />
       <DraftList store={store} onOpenDraft={onOpenDraft} />
+      <h2 className="-mb-3 px-1 text-lg font-semibold">관극 기록</h2>
       {groups.length === 0 ? (
         <Card>
           <CardHeader>
@@ -3369,6 +3398,8 @@ function RecordsScreen({
           })}
         </div>
       )}
+      <FollowList store={store} />
+      <MyPageFooter onGuide={onGuide} />
     </div>
   )
 }
@@ -3449,113 +3480,96 @@ function BookmarksScreen({ store, onExplore, onWrite }: { store: StoreState; onE
 
 /* ───────────── 내 정보 (계정) ───────────── */
 
-function AccountScreen({ store, onTab }: { store: StoreState; onTab: (tab: Tab) => void }) {
+/** 로그인 상태. 로그인했으면 계정 한 줄, 아니면 가입·로그인 안내 */
+function AccountCard() {
+  const user = useAuthUser()
+  if (user === undefined) {
+    return (
+      <p aria-busy="true" className="px-1 text-sm text-muted-foreground">
+        로그인 상태를 확인하고 있어요
+      </p>
+    )
+  }
+  if (user) {
+    return (
+      <div className="flex flex-col gap-0.5 px-1">
+        <p className="truncate font-semibold">{user.email}</p>
+        <p className="text-sm text-muted-foreground">
+          {user.created_at && `${new Date(user.created_at).toLocaleDateString("ko-KR")} 가입`}
+          {user.email_confirmed_at ? " · 이메일 확인 완료" : " · 이메일 확인 전"}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">로그인하고 기록을 이어가세요</CardTitle>
+        <CardDescription className="leading-relaxed">
+          이메일로 가입하면 다른 기기에서도 같은 계정으로 로그인할 수 있어요.
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="gap-2">
+        <Button asChild className="flex-1">
+          <Link href="/signup">회원가입</Link>
+        </Button>
+        <Button asChild variant="tertiary" className="flex-1">
+          <Link href="/login">로그인</Link>
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function FollowList({ store }: { store: StoreState }) {
+  const nav = useContext(NavCtx)
+  return (
+    <section aria-labelledby="follows-title" className="flex flex-col gap-2">
+      <h2 id="follows-title" className="px-1 text-lg font-semibold">
+        팔로우한 관객 {store.follows.length > 0 && <span className="text-base font-medium text-muted-foreground">{store.follows.length}</span>}
+      </h2>
+      {store.follows.length === 0 ? (
+        <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+          후기 작성자의 프로필에서 팔로우하면, 취향이 맞는 관객을 여기서 다시 찾을 수 있어요.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {store.follows.map((author) => (
+            <Button key={author} size="sm" variant="outline" onClick={() => nav.openProfile(author)}>
+              {author}
+            </Button>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** 마이페이지 맨 아래: 작성법 다시 보기, 로그아웃 */
+function MyPageFooter({ onGuide }: { onGuide: () => void }) {
   const user = useAuthUser()
   const [pending, setPending] = useState(false)
-  const nav = useContext(NavCtx)
-  const activity: { label: string; value: number; tab?: Tab }[] = [
-    { label: "관극일기", value: store.records.length, tab: "records" },
-    { label: "북마크", value: store.bookmarks.length, tab: "bookmarks" },
-    { label: "좋아요", value: store.likes.length },
-    { label: "팔로우", value: store.follows.length },
-  ]
   return (
-    <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
-      <MobileScreenHeading>내 정보</MobileScreenHeading>
-      {user === undefined ? (
-        <Card aria-busy="true">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">로그인 상태를 확인하고 있어요</CardTitle>
-          </CardHeader>
-        </Card>
-      ) : user ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">{user.email}</CardTitle>
-            <CardDescription>
-              {user.created_at && `${new Date(user.created_at).toLocaleDateString("ko-KR")} 가입`}
-              {user.email_confirmed_at ? " · 이메일 확인 완료" : " · 이메일 확인 전"}
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button
-              variant="tertiary"
-              className="w-full"
-              disabled={pending}
-              onClick={async () => {
-                setPending(true)
-                await signOut()
-                setPending(false)
-              }}
-            >
-              <LogOut data-icon="inline-start" strokeWidth={2} aria-hidden />
-              {pending ? "로그아웃 중…" : "로그아웃"}
-            </Button>
-          </CardFooter>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">로그인하고 기록을 이어가세요</CardTitle>
-            <CardDescription className="leading-relaxed">
-              이메일로 가입하면 다른 기기에서도 같은 계정으로 로그인할 수 있어요.
-            </CardDescription>
-          </CardHeader>
-          <CardFooter className="flex-col gap-2">
-            <Button asChild className="w-full">
-              <Link href="/signup">회원가입</Link>
-            </Button>
-            <Button asChild variant="tertiary" className="w-full">
-              <Link href="/login">로그인</Link>
-            </Button>
-          </CardFooter>
-        </Card>
+    <div className="flex flex-col divide-y rounded-xl bg-muted/60">
+      <button type="button" onClick={onGuide} className="flex items-center justify-between px-4 py-3 text-left">
+        관극일기 작성법 다시 보기
+        <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
+      </button>
+      {user && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={async () => {
+            setPending(true)
+            await signOut()
+            setPending(false)
+          }}
+          className="flex items-center gap-2 px-4 py-3 text-left text-muted-foreground"
+        >
+          <LogOut className="size-4" strokeWidth={2} aria-hidden />
+          {pending ? "로그아웃 중…" : "로그아웃"}
+        </button>
       )}
-
-      <section aria-labelledby="activity-title" className="flex flex-col gap-2">
-        <h2 id="activity-title" className="px-1 text-lg font-semibold">
-          내 활동
-        </h2>
-        <div className="grid grid-cols-4 gap-2">
-          {activity.map((a) => {
-            const body = (
-              <>
-                <span className="text-lg font-semibold tabular-nums">{a.value.toLocaleString("ko-KR")}</span>
-                <span className="text-xs text-muted-foreground">{a.label}</span>
-              </>
-            )
-            const cls = "flex flex-col items-center gap-0.5 rounded-xl bg-muted/60 py-3"
-            return a.tab ? (
-              <button key={a.label} type="button" className={cls} onClick={() => onTab(a.tab!)}>
-                {body}
-              </button>
-            ) : (
-              <div key={a.label} className={cls}>
-                {body}
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      <section aria-labelledby="follows-title" className="flex flex-col gap-2">
-        <h2 id="follows-title" className="px-1 text-lg font-semibold">
-          팔로우한 관객
-        </h2>
-        {store.follows.length === 0 ? (
-          <p className="px-1 text-sm leading-relaxed text-muted-foreground">
-            후기 작성자의 프로필에서 팔로우하면, 취향이 맞는 관객을 여기서 다시 찾을 수 있어요.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {store.follows.map((author) => (
-              <Button key={author} size="sm" variant="outline" onClick={() => nav.openProfile(author)}>
-                {author}
-              </Button>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   )
 }

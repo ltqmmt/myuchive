@@ -315,7 +315,8 @@ export function GwangeukApp() {
       setTab("records")
       setView({ name: "tabs" })
     },
-    onSaved: () => setToast(view.name === "write" ? "힌트로 저장했어요" : "북마크함에 저장했어요"),
+    // 관극일기 쓰는 중에는 북마크 아이콘이 채워지는 것으로 충분해 토스트를 띄우지 않는다.
+    onSaved: () => view.name !== "write" && setToast("북마크함에 저장했어요"),
   }
   const sub = stack[stack.length - 1]
 
@@ -1271,8 +1272,6 @@ function ShowHeader({
   onSeason,
   mine,
   onMine,
-  saved,
-  onSaved,
 }: {
   show: Show
   seasons: Season[]
@@ -1280,9 +1279,6 @@ function ShowHeader({
   /** 이 시즌 내 관람 기록 요약 */
   mine?: SeasonStats
   onMine?: () => void
-  /** 이 공연에 북마크한 후기 수. 있으면 모아 보기로 가는 줄을 보여 준다 */
-  saved?: number
-  onSaved?: () => void
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
@@ -1322,19 +1318,6 @@ function ShowHeader({
               )}
               <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
             </span>
-          </button>
-        )}
-        {!!saved && (
-          <button
-            type="button"
-            onClick={onSaved}
-            className="mt-2 flex w-full items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left"
-          >
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Bookmark className="size-4 text-primary" fill="currentColor" strokeWidth={2} aria-hidden />
-              내 북마크 {saved}개 모아 보기
-            </span>
-            <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
           </button>
         )}
       </CardHeader>
@@ -2012,8 +1995,6 @@ function ShowDetailScreen({
         show={show}
         mine={seasonStats(store.records, show.id, show.season?.id)}
         onMine={() => nav.openRecords(`${show.id}|${show.season?.id ?? ""}`)}
-        saved={baseShow.reviews.filter((r) => store.bookmarks.includes(r.id)).length}
-        onSaved={() => nav.openBookmarks(show.id)}
         seasons={baseShow.seasons ?? []}
         onSeason={(id) => {
           setSeasonId(id)

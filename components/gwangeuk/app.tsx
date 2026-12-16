@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Calendar } from "@/components/ui/calendar"
 import { CheerBar } from "@/components/gwangeuk/cheer-bar"
+import { BoardImage, CastBoardCard } from "@/components/gwangeuk/cast-board"
 import { Onboarding, useOnboarding } from "@/components/gwangeuk/onboarding"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -45,6 +46,7 @@ import {
   countRecordedNumbers,
   deleteRecord,
   discardEmptyDraft,
+  draftHasContent,
   draftHasText,
   draftOf,
   draftsOfShow,
@@ -121,10 +123,12 @@ const NavCtx = createContext<{
   openBookmarks: (showId: string) => void
   /** 관극일기 쓰기(임시저장 글이 있으면 고르게 한다) */
   openWrite: (showId: string) => void
+  /** 특정 임시저장 글 바로 열기 */
+  openDraft: (draftId: string) => void
   /** 내 기록 탭의 공연·시즌 묶음으로 이동 (key: "showId|seasonId") */
   openRecords: (groupKey?: string) => void
   onSaved: () => void
-}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, openBookmarks: () => {}, openWrite: () => {}, openRecords: () => {}, onSaved: () => {} })
+}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, openBookmarks: () => {}, openWrite: () => {}, openDraft: () => {}, openRecords: () => {}, onSaved: () => {} })
 
 /** 내가 북마크한 후기와 내가 쓴 기록으로 만든 관극 성향. 글이 없으면 빈 값이다. */
 const TasteCtx = createContext<Vec>([])
@@ -301,6 +305,7 @@ export function GwangeukApp() {
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
     openProfile: (author: string) => push({ name: "profile", author }),
     openBookmarks: (showId: string) => push({ name: "bookmarks", showId }),
+    openDraft: (draftId: string) => openDraft(draftId),
     openWrite: (showId: string) => {
       // 모아 보기 같은 하위 화면에서 왔으면 먼저 닫고 연다.
       if (stack.length > 0) {
@@ -2003,6 +2008,9 @@ function ShowDetailScreen({
       />
 
       {cheerPerformance && <CheerBar key={cheerPerformance.id} performance={cheerPerformance} />}
+      {cheerPerformance && (
+        <CastBoardCard showId={show.id} performance={cheerPerformance} store={store} onOpenDraft={nav.openDraft} />
+      )}
 
       {hasIntermission && (
         <div id="act-tabs" role="group" aria-label="막 선택" className="flex gap-4 px-1">
@@ -2406,7 +2414,9 @@ function DraftPickerSheet({
           {list.map(({ id, draft }) => {
             const performance = findPerformance(show, draft.performanceId)
             const firstText =
-              draft.custom.find((e) => e.text.trim())?.text ?? Object.values(draft.texts).find((t) => t.trim()) ?? ""
+              draft.custom.find((e) => e.text.trim())?.text ??
+              Object.values(draft.texts).find((t) => t.trim()) ??
+              (draft.board ? "캐스팅보드만 찍어 둔 글이에요" : "")
             return (
               <button
                 key={id}
@@ -2581,6 +2591,8 @@ function WriteScreen({
             </span>
             {draft.rating ? <StarRating value={draft.rating} size="size-3.5" /> : <span className="shrink-0 text-xs text-muted-foreground">별점 없음</span>}
           </button>
+          {/* 공연 전에 찍어 둔 캐스팅보드. 그날 무대를 떠올리는 첫 장면이 된다. */}
+          {draft.board && <BoardImage id={draftId} className="h-32" />}
           <div className="flex gap-2">
             {sections.length > 0 && (
               <Select
@@ -3009,6 +3021,11 @@ function ResultScreen({
               {record.time && ` ${record.time}`}
             </CardTitle>
             {record.cast && <CardDescription>{record.cast}</CardDescription>}
+            {record.board && (
+              <div className="pt-2">
+                <BoardImage id={record.id} />
+              </div>
+            )}
             {record.rating != null && (
               <div className="flex items-center gap-2 pt-1">
                 <StarRating value={record.rating} size="size-4" />
@@ -3301,7 +3318,7 @@ function RecordsOverview({ store, onTab }: { store: StoreState; onTab: (tab: Tab
 /** 저장하지 않고 닫은 관극일기. 공연 상관없이 최근에 고친 순으로 모아 바로 이어 쓰게 한다. */
 function DraftList({ store, onOpenDraft }: { store: StoreState; onOpenDraft: (draftId: string) => void }) {
   const list = Object.entries(store.drafts)
-    .filter(([, d]) => draftHasText(d))
+    .filter(([, d]) => draftHasContent(d))
     .sort(([, a], [, b]) => (b.updatedAt ?? b.startedAt ?? 0) - (a.updatedAt ?? a.startedAt ?? 0))
   if (list.length === 0) return null
   return (
@@ -3313,7 +3330,8 @@ function DraftList({ store, onOpenDraft }: { store: StoreState; onOpenDraft: (dr
         const show = getShow(showIdOfDraft(id))
         const performance = findPerformance(show, draft.performanceId)
         const firstText =
-          draft.custom.find((e) => e.text.trim())?.text ?? Object.values(draft.texts).find((t) => t.trim()) ?? ""
+          draft.custom.find((e) => e.text.trim())?.text ?? Object.values(draft.texts).find((t) => t.trim()) ??
+          (draft.board ? "캐스팅보드만 찍어 둔 글이에요" : "")
         return (
           <button
             key={id}
@@ -3321,6 +3339,11 @@ function DraftList({ store, onOpenDraft }: { store: StoreState; onOpenDraft: (dr
             onClick={() => onOpenDraft(id)}
             className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2.5 text-left"
           >
+            {draft.board && (
+              <div className="w-11 shrink-0">
+                <BoardImage id={id} className="h-11" thumb />
+              </div>
+            )}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-sm font-semibold">
                 {show.title}

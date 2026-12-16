@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
+import { deleteBoard, moveBoard } from "@/lib/cast-board"
 import { findPerformance, pairLabel } from "@/lib/schedule"
 import { getShow, seedRecords, shows, TODAY, writeSections, type RecordEntry, type Season, type Show, type ShowRecord, type Tone } from "@/lib/show-data"
 
@@ -24,6 +25,10 @@ export type Draft = {
   rating?: number
   /** 마지막으로 고친 시각(ms) */
   updatedAt?: number
+  /** 공연 전에 찍어 둔 캐스팅보드 사진이 있으면 true (사진은 기기 IndexedDB에 글 id로 저장) */
+  board?: boolean
+  /** 캐스팅보드를 보고 고친 오늘 캐스트. 없으면 공연 일정의 캐스트 */
+  cast?: string
 }
 
 export type StoreState = {
@@ -203,7 +208,7 @@ export function draftOf(store: StoreState, draftId: string): Draft {
 /** 이 공연의 임시저장 글(글이 한 줄이라도 있는 것), 최근에 고친 순 */
 export function draftsOfShow(store: StoreState, showId: string) {
   return Object.entries(store.drafts)
-    .filter(([id, d]) => showIdOfDraft(id) === showId && draftHasText(d))
+    .filter(([id, d]) => showIdOfDraft(id) === showId && draftHasContent(d))
     .map(([id, draft]) => ({ id, draft }))
     .sort((a, b) => (b.draft.updatedAt ?? b.draft.startedAt ?? 0) - (a.draft.updatedAt ?? a.draft.startedAt ?? 0))
 }
@@ -214,6 +219,7 @@ function updateDraft(draftId: string, update: (draft: Draft) => Draft) {
 
 export function deleteDraft(draftId: string) {
   if (!state.drafts[draftId]) return
+  if (state.drafts[draftId].board) deleteBoard(draftId).catch(() => {})
   const drafts = { ...state.drafts }
   delete drafts[draftId]
   setState({ ...state, drafts })
@@ -222,7 +228,21 @@ export function deleteDraft(draftId: string) {
 /** 글을 하나도 쓰지 않은 채 닫은 글은 목록에 남기지 않는다. */
 export function discardEmptyDraft(draftId: string) {
   const d = state.drafts[draftId]
-  if (d && !draftHasText(d)) deleteDraft(draftId)
+  if (d && !draftHasContent(d)) deleteDraft(draftId)
+}
+
+/** 공연 전에 캐스팅보드를 찍으면 그 회차로 관극일기를 미리 시작해 둔다. 사진은 호출한 쪽에서 글 id로 저장한다. */
+export function startBoardDraft(showId: string, performanceId: string, cast?: string): string {
+  const id = newDraftId(showId)
+  setState({
+    ...state,
+    drafts: { ...state.drafts, [id]: { ...emptyDraft, performanceId, cast, board: true, updatedAt: Date.now() } },
+  })
+  return id
+}
+
+export function setDraftCast(draftId: string, cast: string | undefined) {
+  updateDraft(draftId, (d) => ({ ...d, cast }))
 }
 
 export function toggleBookmark(reviewId: string) {
@@ -279,6 +299,11 @@ export function draftHasText(draft: Draft) {
   return Object.values(draft.texts).some((t) => t.trim()) || draft.custom.some((e) => e.text.trim())
 }
 
+/** 글이나 캐스팅보드 중 하나라도 있으면 임시저장 글로 남긴다(저장 버튼은 글이 있어야 켜진다). */
+export function draftHasContent(draft: Draft) {
+  return draftHasText(draft) || !!draft.board
+}
+
 export function saveDraft(draftId: string, clueFor: (numberId: string) => RecordEntry["clue"]): string {
   const showId = showIdOfDraft(draftId)
   const show = getShow(showId)
@@ -297,11 +322,13 @@ export function saveDraft(draftId: string, clueFor: (numberId: string) => Record
     showId,
     date: performance?.date ?? TODAY,
     time: performance?.time,
-    cast: performance ? pairLabel(performance) : show.cast,
+    cast: draft.cast ?? (performance ? pairLabel(performance) : show.cast),
     rating: draft.rating,
     entries,
     durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+    board: draft.board || undefined,
   }
+  if (draft.board) moveBoard(draftId, record.id).catch(() => {})
   const drafts = { ...state.drafts }
   delete drafts[draftId]
   // 북마크는 그대로 둔다. 작성 화면에서만 단서가 사라진다.
@@ -310,6 +337,7 @@ export function saveDraft(draftId: string, clueFor: (numberId: string) => Record
 }
 
 export function deleteRecord(recordId: string) {
+  if (state.records.find((r) => r.id === recordId)?.board) deleteBoard(recordId).catch(() => {})
   setState({ ...state, records: state.records.filter((r) => r.id !== recordId) })
 }
 

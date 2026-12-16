@@ -109,6 +109,8 @@ export type ShowRecord = {
   rating?: number
   entries: RecordEntry[]
   durationSec: number
+  /** 캐스팅보드 사진이 있으면 true (사진은 기기 IndexedDB에 기록 id로 저장) */
+  board?: boolean
 }
 
 export const TODAY = "2026-11-12"

@@ -110,17 +110,21 @@ import {
 } from "@/lib/show-data"
 
 type ShowSub = { name: "number"; showId: string; numberId: string } | { name: "review"; showId: string; reviewId: string; fromHome?: boolean }
-type Sub = ShowSub | { name: "profile"; author: string }
+type Sub = ShowSub | { name: "profile"; author: string } | { name: "bookmarks"; showId: string }
 
 const NavCtx = createContext<{
   /** fromHome: 탐색 홈 캐러셀에서 열었을 때. 이때만 넘버 전체 후기로 가는 큰 제목을 보여 준다 */
   openReview: (showId: string, reviewId: string, opts?: { fromHome?: boolean }) => void
   openNumber: (showId: string, numberId: string) => void
   openProfile: (author: string) => void
+  /** 한 공연에 북마크한 후기만 모아 보기 */
+  openBookmarks: (showId: string) => void
+  /** 관극일기 쓰기(임시저장 글이 있으면 고르게 한다) */
+  openWrite: (showId: string) => void
   /** 내 기록 탭의 공연·시즌 묶음으로 이동 (key: "showId|seasonId") */
   openRecords: (groupKey?: string) => void
   onSaved: () => void
-}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, openRecords: () => {}, onSaved: () => {} })
+}>({ openReview: () => {}, openNumber: () => {}, openProfile: () => {}, openBookmarks: () => {}, openWrite: () => {}, openRecords: () => {}, onSaved: () => {} })
 
 /** 내가 북마크한 후기와 내가 쓴 기록으로 만든 관극 성향. 글이 없으면 빈 값이다. */
 const TasteCtx = createContext<Vec>([])
@@ -296,12 +300,22 @@ export function GwangeukApp() {
       push({ name: "review", showId, reviewId, fromHome: opts?.fromHome }),
     openNumber: (showId: string, numberId: string) => push({ name: "number", showId, numberId }),
     openProfile: (author: string) => push({ name: "profile", author }),
+    openBookmarks: (showId: string) => push({ name: "bookmarks", showId }),
+    openWrite: (showId: string) => {
+      // 모아 보기 같은 하위 화면에서 왔으면 먼저 닫고 연다.
+      if (stack.length > 0) {
+        const depth = stack.length
+        setStack([])
+        window.history.go(-depth)
+        window.setTimeout(() => openWrite(showId), 80)
+      } else openWrite(showId)
+    },
     openRecords: (groupKey?: string) => {
       setRecordGroup(groupKey ?? null)
       setTab("records")
       setView({ name: "tabs" })
     },
-    onSaved: () => setToast(view.name === "write" ? "단서로 저장했어요" : "북마크함에 저장했어요"),
+    onSaved: () => setToast(view.name === "write" ? "힌트로 저장했어요" : "북마크함에 저장했어요"),
   }
   const sub = stack[stack.length - 1]
 
@@ -470,7 +484,6 @@ export function GwangeukApp() {
       {tab === "bookmarks" && (
         <BookmarksScreen
           store={store}
-          onWrite={openWrite}
           onExplore={() => {
             setExploreShowId(null)
             setTab("explore")
@@ -497,6 +510,7 @@ function SubScreen({
   onWriteNumber?: () => void
 }) {
   if (sub.name === "profile") return <ProfileScreen key={sub.author} author={sub.author} store={store} />
+  if (sub.name === "bookmarks") return <BookmarkCollectionScreen key={sub.showId} show={getShow(sub.showId)} store={store} />
   return <ShowSubScreen key={sub.name === "review" ? sub.reviewId : sub.numberId} sub={sub} store={store} onWriteNumber={onWriteNumber} />
 }
 
@@ -1257,6 +1271,8 @@ function ShowHeader({
   onSeason,
   mine,
   onMine,
+  saved,
+  onSaved,
 }: {
   show: Show
   seasons: Season[]
@@ -1264,6 +1280,9 @@ function ShowHeader({
   /** 이 시즌 내 관람 기록 요약 */
   mine?: SeasonStats
   onMine?: () => void
+  /** 이 공연에 북마크한 후기 수. 있으면 모아 보기로 가는 줄을 보여 준다 */
+  saved?: number
+  onSaved?: () => void
 }) {
   const roles = rolesOf(show)
   const [castOpen, setCastOpen] = useState(false)
@@ -1303,6 +1322,19 @@ function ShowHeader({
               )}
               <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
             </span>
+          </button>
+        )}
+        {!!saved && (
+          <button
+            type="button"
+            onClick={onSaved}
+            className="mt-2 flex w-full items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <Bookmark className="size-4 text-primary" fill="currentColor" strokeWidth={2} aria-hidden />
+              내 북마크 {saved}개 모아 보기
+            </span>
+            <ChevronRight className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden />
           </button>
         )}
       </CardHeader>
@@ -1980,6 +2012,8 @@ function ShowDetailScreen({
         show={show}
         mine={seasonStats(store.records, show.id, show.season?.id)}
         onMine={() => nav.openRecords(`${show.id}|${show.season?.id ?? ""}`)}
+        saved={baseShow.reviews.filter((r) => store.bookmarks.includes(r.id)).length}
+        onSaved={() => nav.openBookmarks(show.id)}
         seasons={baseShow.seasons ?? []}
         onSeason={(id) => {
           setSeasonId(id)
@@ -3360,8 +3394,8 @@ function RecordsScreen({
             <CardTitle className="text-base font-semibold">아직 남긴 기록이 없어요</CardTitle>
             <CardDescription className="leading-relaxed">
               {store.bookmarks.length > 0
-                ? `북마크한 후기 ${store.bookmarks.length}개가 있어요. 공연을 보고 관극일기를 쓰면 이 후기들이 기억을 떠올릴 단서로 함께 보여요.`
-                : "관람 전에 마음에 드는 후기를 북마크해 두면, 공연을 보고 관극일기를 쓸 때 기억을 떠올릴 단서로 함께 보여요."}
+                ? `북마크한 후기 ${store.bookmarks.length}개가 있어요. 공연을 보고 관극일기를 쓸 때 이 후기들이 기억을 떠올릴 힌트가 돼요.`
+                : "관람 전에 마음에 드는 후기를 북마크해 두면, 나중에 관극일기를 쓰기 전 기억할 수 있는 힌트가 돼요."}
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -3406,25 +3440,30 @@ function RecordsScreen({
 
 /* ───────────── 북마크함 ───────────── */
 
-function BookmarksScreen({ store, onExplore, onWrite }: { store: StoreState; onExplore: () => void; onWrite: (showId: string) => void }) {
-  const groups = shows
-    .map((show) => ({
-      show,
-      saved: show.reviews.filter((review) => store.bookmarks.includes(review.id)),
-    }))
-    .filter((group) => group.saved.length > 0)
+/** 한 공연에 북마크한 후기를 넘버 순서대로. 공연 보러 가기 전에 쭉 읽어 보는 용도 */
+function savedOf(show: Show, store: StoreState) {
+  const saved = show.reviews.filter((review) => store.bookmarks.includes(review.id))
+  // 넘버에 묶이지 않은 후기(연극 등)는 맨 앞에 따로 모은다.
+  const loose = saved.filter((review) => !show.numbers.some((n) => n.id === review.numberId))
+  const byNumber = show.numbers
+    .map((number) => ({ number, reviews: saved.filter((review) => review.numberId === number.id) }))
+    .filter((g) => g.reviews.length > 0)
+  return { saved, loose, byNumber }
+}
+
+function BookmarksScreen({ store, onExplore }: { store: StoreState; onExplore: () => void }) {
+  const nav = useContext(NavCtx)
+  const groups = shows.map((show) => ({ show, ...savedOf(show, store) })).filter((g) => g.saved.length > 0)
 
   return (
     <div className="flex flex-col gap-6 pt-4 pb-6 break-keep">
       <MobileScreenHeading>북마크함</MobileScreenHeading>
-      <TasteProfile />
-      <SimilarReviewers store={store} title="나와 맞는 관객" />
       {groups.length === 0 ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">아직 북마크한 후기가 없어요</CardTitle>
             <CardDescription className="leading-relaxed">
-              공연 전에 다른 관객의 후기를 북마크하면, 기록할 때 해당 넘버에 단서로 보여요.
+              공연 전에 다른 관객의 후기를 북마크하면, 나중에 관극일기를 쓰기 전 기억할 수 있는 힌트가 돼요.
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -3434,47 +3473,96 @@ function BookmarksScreen({ store, onExplore, onWrite }: { store: StoreState; onE
           </CardFooter>
         </Card>
       ) : (
-        groups.map(({ show, saved }) => {
-          // 넘버에 묶이지 않은 후기(연극 등)는 넘버별 묶음에 안 잡혀 사라지던 문제 → 따로 모아 보여 준다.
-          const loose = saved.filter((review) => !show.numbers.some((n) => n.id === review.numberId))
-          return (
-          <section key={show.id} aria-labelledby={`bm-${show.id}`} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3 px-1">
-              <h2 id={`bm-${show.id}`} className="min-w-0 text-xl font-semibold">
-                {show.title} <span className="text-base font-medium text-muted-foreground tabular-nums">{saved.length}</span>
-              </h2>
-              {/* 북마크는 관극일기의 단서라, 공연을 보고 왔으면 여기서 바로 쓰러 간다. */}
-              <Button size="sm" variant="secondary" className="shrink-0" onClick={() => onWrite(show.id)}>
-                <NotebookPen data-icon="inline-start" strokeWidth={2} aria-hidden />
-                관극일기 쓰기
-              </Button>
-            </div>
-            {loose.length > 0 && (
-              <div className="flex flex-col gap-3">
-                {loose.map((review) => (
-                  <ReviewCard key={review.id} review={review} show={show} store={store} />
-                ))}
-              </div>
-            )}
-            {show.numbers
-              .filter((number) => saved.some((review) => review.numberId === number.id))
-              .map((number) => (
-                <div key={number.id} className="flex flex-col gap-3">
-                  <h3 className="px-1 text-base font-semibold text-muted-foreground">
-                    {numberName(number)}
-                  </h3>
-                  {saved
-                    .filter((review) => review.numberId === number.id)
-                    .map((review) => (
-                      <ReviewCard key={review.id} review={review} show={show} store={store} />
-                    ))}
-                </div>
-              ))}
-          </section>
-          )
-        })
+        <section aria-labelledby="bm-shows" className="flex flex-col gap-2">
+          <h2 id="bm-shows" className="px-1 text-lg font-semibold">
+            공연별 모음
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {groups.map(({ show, saved, byNumber }) => (
+              <li key={show.id}>
+                <button
+                  type="button"
+                  onClick={() => nav.openBookmarks(show.id)}
+                  className="flex w-full items-center gap-3 rounded-2xl bg-muted/60 p-2.5 text-left"
+                >
+                  <div className="w-12 shrink-0 [&_span]:hidden">
+                    <ShowPoster show={show} />
+                  </div>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate font-semibold">{show.title}</span>
+                    <span className="text-sm text-muted-foreground">
+                      북마크 {saved.length}개{byNumber.length > 0 && ` · ${show.kind === "연극" ? "장면" : "넘버"} ${byNumber.length}개`}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-5 shrink-0 text-muted-foreground" strokeWidth={2} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
+      <TasteProfile />
+      <SimilarReviewers store={store} title="나와 맞는 관객" />
     </div>
+  )
+}
+
+/** 공연별 북마크 모음: 저장한 후기만 넘버 순서대로 쭉 읽는다. 맨 아래에서 바로 관극일기로. */
+function BookmarkCollectionScreen({ show, store }: { show: Show; store: StoreState }) {
+  const nav = useContext(NavCtx)
+  // 화면을 연 동안에는 북마크를 해제해도 목록에서 바로 빠지지 않게, 연 시점의 목록을 기준으로 한다.
+  const [ids] = useState(() => store.bookmarks)
+  const { saved, loose, byNumber } = savedOf(show, { ...store, bookmarks: ids })
+  return (
+    <MobileAppShell
+      title="북마크 모아 보기"
+      leading={
+        <MobileToolbarButton aria-label="뒤로" onClick={() => window.history.back()}>
+          <ChevronLeft strokeWidth={2} />
+        </MobileToolbarButton>
+      }
+    >
+      <div className="flex flex-col gap-6 pt-2 pb-6 break-keep">
+        <div className="flex items-center gap-3 px-1">
+          <div className="w-14 shrink-0 [&_span]:hidden">
+            <ShowPoster show={show} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h1 className="truncate text-xl font-bold">{show.title}</h1>
+            <p className="text-sm text-muted-foreground">
+              북마크 {saved.length}개 · 공연 보러 가기 전에 쭉 읽어 보세요
+            </p>
+          </div>
+        </div>
+        {saved.length === 0 && <p className="px-1 text-muted-foreground">이 공연에 북마크한 후기가 없어요.</p>}
+        {loose.length > 0 && (
+          <div className="flex flex-col">
+            {loose.map((review) => (
+              <ReviewCard key={review.id} review={review} show={show} store={store} />
+            ))}
+          </div>
+        )}
+        {byNumber.map(({ number, reviews }) => (
+          <section key={number.id} aria-labelledby={`bmc-${number.id}`} className="flex flex-col">
+            <h2
+              id={`bmc-${number.id}`}
+              className="sticky top-0 z-10 bg-background/95 px-1 py-2 text-base font-semibold backdrop-blur"
+            >
+              {numberName(number)}
+            </h2>
+            {reviews.map((review) => (
+              <ReviewCard key={review.id} review={review} show={show} store={store} />
+            ))}
+          </section>
+        ))}
+        {saved.length > 0 && (
+          <Button size="md" className="w-full" onClick={() => nav.openWrite(show.id)}>
+            <NotebookPen data-icon="inline-start" strokeWidth={2} aria-hidden />
+            관람 후 관극일기 쓰기
+          </Button>
+        )}
+      </div>
+    </MobileAppShell>
   )
 }
 

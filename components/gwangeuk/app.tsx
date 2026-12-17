@@ -2007,9 +2007,10 @@ function ShowDetailScreen({
         }}
       />
 
-      {cheerPerformance && <CheerBar key={cheerPerformance.id} performance={cheerPerformance} />}
       {cheerPerformance && (
-        <CastBoardCard showId={show.id} performance={cheerPerformance} store={store} onOpenDraft={nav.openDraft} />
+        <CheerBar key={cheerPerformance.id} performance={cheerPerformance}>
+          <CastBoardCard showId={show.id} performance={cheerPerformance} store={store} onOpenDraft={nav.openDraft} />
+        </CheerBar>
       )}
 
       {hasIntermission && (

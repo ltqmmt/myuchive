@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import NumberFlow from "@number-flow/react"
 import { CHEERS, useCheers, type CheerId } from "@/lib/cheers"
@@ -15,7 +15,7 @@ const MAX_FLOATS = 36
  * 공연 직전 응원 바. 인스타그램 라이브 반응처럼 누를 때마다 이모지가 떠오르고,
  * 같은 회차를 기다리는 다른 사람의 반응도 실시간으로 떠오르며 숫자가 올라간다.
  */
-export function CheerBar({ performance }: { performance: Performance }) {
+export function CheerBar({ performance, children }: { performance: Performance; children?: ReactNode }) {
   const reduce = useReducedMotion()
   const [floats, setFloats] = useState<Float[]>([])
   const seq = useRef(0)
@@ -52,7 +52,7 @@ export function CheerBar({ performance }: { performance: Performance }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="cheer-title" className="font-semibold">
-            오늘 {performance.time} 공연 응원
+            오늘 {performance.time} 공연
           </h2>
           <p className="truncate text-sm text-muted-foreground">
             {pairShort(performance) || formatPerformance(performance)}
@@ -67,30 +67,30 @@ export function CheerBar({ performance }: { performance: Performance }) {
         </p>
       </div>
 
-      {/* 떠오르는 이모지 층. 버튼 위에서 시작해 카드 위쪽 바깥까지 올라가며 사라진다. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-[5.5rem] h-40" aria-hidden>
-        <AnimatePresence>
-          {floats.map((f) => (
-            <motion.span
-              key={f.key}
-              className="absolute bottom-0 select-none"
-              style={{ left: `${f.x * 100}%`, fontSize: f.mine ? 28 : 22 }}
-              initial={{ y: 0, x: "-50%", opacity: 0, scale: 0.4 }}
-              animate={{
-                y: -150,
-                x: ["-50%", `calc(-50% + ${f.drift}px)`, `calc(-50% + ${-f.drift / 2}px)`],
-                opacity: [0, 1, 1, 0],
-                scale: [0.4, 1.15, 1, 0.9],
-              }}
-              transition={{ duration: 1.6, ease: "easeOut" }}
-              onAnimationComplete={() => setFloats((list) => list.filter((x) => x.key !== f.key))}
-            >
-              {f.emoji}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-
+      <div className="relative">
+        {/* 떠오르는 이모지 층. 버튼 위에서 시작해 카드 위쪽 바깥까지 올라가며 사라진다. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-full z-10 h-40" aria-hidden>
+          <AnimatePresence>
+            {floats.map((f) => (
+              <motion.span
+                key={f.key}
+                className="absolute bottom-0 select-none"
+                style={{ left: `${f.x * 100}%`, fontSize: f.mine ? 28 : 22 }}
+                initial={{ y: 0, x: "-50%", opacity: 0, scale: 0.4 }}
+                animate={{
+                  y: -150,
+                  x: ["-50%", `calc(-50% + ${f.drift}px)`, `calc(-50% + ${-f.drift / 2}px)`],
+                  opacity: [0, 1, 1, 0],
+                  scale: [0.4, 1.15, 1, 0.9],
+                }}
+                transition={{ duration: 1.6, ease: "easeOut" }}
+                onAnimationComplete={() => setFloats((list) => list.filter((x) => x.key !== f.key))}
+              >
+                {f.emoji}
+              </motion.span>
+            ))}
+          </AnimatePresence>
+        </div>
       <div className="grid grid-cols-3 gap-2">
         {CHEERS.map((c) => (
           <motion.button
@@ -119,6 +119,9 @@ export function CheerBar({ performance }: { performance: Performance }) {
           </motion.button>
         ))}
       </div>
+      </div>
+      {/* 오늘 공연에 붙는 다른 행동(캐스팅보드 올리기)을 같은 카드 아래쪽에 둔다. */}
+      {children && <div className="border-t pt-3">{children}</div>}
     </section>
   )
 }

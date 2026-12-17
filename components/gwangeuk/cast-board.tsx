@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { Camera, ChevronRight } from "lucide-react"
+import { Camera, ChevronRight, ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -53,7 +53,9 @@ export function CastBoardCard({
   store: StoreState
   onOpenDraft: (draftId: string) => void
 }) {
-  const input = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  // 카메라를 바로 여는 입력(capture)과, 앨범에서 이전에 찍은 사진을 고르는 입력을 따로 둔다.
+  const album = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null)
   const [cast, setCast] = useState("")
   const [editing, setEditing] = useState(false)
@@ -100,10 +102,20 @@ export function CastBoardCard({
   return (
     <>
       <input
-        ref={input}
+        ref={camera}
         type="file"
         accept="image/*"
         capture="environment"
+        hidden
+        onChange={(e) => {
+          pick(e.target.files?.[0])
+          e.target.value = ""
+        }}
+      />
+      <input
+        ref={album}
+        type="file"
+        accept="image/*"
         hidden
         onChange={(e) => {
           pick(e.target.files?.[0])
@@ -114,7 +126,7 @@ export function CastBoardCard({
         <button
           type="button"
           onClick={() => onOpenDraft(existing)}
-          className="flex items-center gap-3 rounded-2xl bg-muted/60 p-2.5 text-left"
+          className="flex items-center gap-3 rounded-xl bg-background p-2.5 text-left shadow-[0_0_0_1px_var(--border)]"
         >
           <div className="w-14 shrink-0">
             <BoardImage id={existing} className="h-14" thumb />
@@ -126,11 +138,18 @@ export function CastBoardCard({
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" strokeWidth={2} aria-hidden />
         </button>
       ) : (
-        <div className="flex flex-col gap-1">
-          <Button variant="secondary" size="md" className="w-full" onClick={() => input.current?.click()}>
-            <Camera data-icon="inline-start" strokeWidth={2} aria-hidden />
-            캐스팅보드 찍고 관극일기 시작하기
-          </Button>
+        <div className="flex flex-col gap-1.5">
+          <p className="px-0.5 text-sm text-muted-foreground">캐스팅보드를 올리면 오늘 관극일기가 시작돼요</p>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="md" className="flex-1" onClick={() => camera.current?.click()}>
+              <Camera data-icon="inline-start" strokeWidth={2} aria-hidden />
+              찍기
+            </Button>
+            <Button variant="secondary" size="md" className="flex-1" onClick={() => album.current?.click()}>
+              <ImageIcon data-icon="inline-start" strokeWidth={2} aria-hidden />
+              앨범에서 고르기
+            </Button>
+          </div>
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
         </div>
       )}
@@ -162,8 +181,8 @@ export function CastBoardCard({
             {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
           <SheetFooter className="flex-row gap-2 border-t border-border">
-            <Button size="md" variant="outline" className="flex-1" onClick={() => input.current?.click()}>
-              다시 찍기
+            <Button size="md" variant="outline" className="flex-1" onClick={() => album.current?.click()}>
+              다른 사진
             </Button>
             <Button size="md" className="flex-[2]" disabled={busy} onClick={confirm}>
               관극일기 시작하기

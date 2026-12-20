@@ -590,6 +590,12 @@ function ShowSubScreen({
             <p className="text-muted-foreground">{show.title}</p>
             <h1 className="text-xl font-semibold">{numberName(number)}</h1>
             {number.titleEn && <p lang="en" className="text-sm text-muted-foreground">{number.titleEn}</p>}
+            {number.characters && (
+              <p className="text-sm leading-snug font-medium">
+                <span className="sr-only">등장인물 </span>
+                {number.characters}
+              </p>
+            )}
             <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
           </div>
         )}
@@ -1826,7 +1832,6 @@ function NumberReviews({
     store,
   )
   const nav = useContext(NavCtx)
-  const [showCast, setShowCast] = useState(false)
   // 미리보기 개수 밖의 후기로 들어왔으면 그 후기를 맨 앞에 끼워 보여 준다.
   const focused = list.find((r) => r.id === focusReviewId)
   const visible = (focused ? [focused, ...list.filter((r) => r !== focused)] : list).slice(0, REVIEW_PREVIEW)
@@ -1845,26 +1850,14 @@ function NumberReviews({
               {numberName(number)}
             </h3>
             {number.youtube && <ListenButton number={number} />}
-            {number.characters && (
-              <button
-                type="button"
-                aria-expanded={showCast}
-                onClick={() => setShowCast(!showCast)}
-                className="flex h-6 items-center gap-0.5 rounded-full bg-muted px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                등장인물
-                <ChevronDown
-                  className={`size-3.5 transition-transform ${showCast ? "rotate-180" : ""}`}
-                  strokeWidth={2}
-                  aria-hidden
-                />
-              </button>
-            )}
           </div>
           {number.titleEn && <p lang="en" className="-mt-0.5 text-xs text-muted-foreground">{number.titleEn}</p>}
-          {/* 버튼 바로 아래에서 열리도록 장면 설명보다 먼저 둔다. 버튼과 같은 배경색으로 이어져 보이게 한다. */}
-          {number.characters && showCast && (
-            <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed">{number.characters}</p>
+          {/* 누르지 않아도 훑어볼 수 있게 늘 보여 준다. 장면 설명(회색)과 구분되게 본문 색으로. */}
+          {number.characters && (
+            <p className="text-sm leading-snug font-medium">
+              <span className="sr-only">등장인물 </span>
+              {number.characters}
+            </p>
           )}
           <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
         </div>

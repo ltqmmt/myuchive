@@ -11,7 +11,7 @@ export type MusicalNumber = {
   title: string
   /** 영어 원제. 있으면 한국어 제목 아래에 작게 보여준다. */
   titleEn?: string
-  /** 이 넘버에 등장하는 인물(출처 표기 그대로). 있으면 제목 옆 토글로 보여준다. */
+  /** 이 넘버에 등장하는 인물(출처 표기 그대로). 있으면 제목 아래에 늘 보여준다. */
   characters?: string
   scene: string
   /** 이 넘버를 들어 볼 수 있는 유튜브 영상(공식 MV·프레스콜·방송 무대 위주) */

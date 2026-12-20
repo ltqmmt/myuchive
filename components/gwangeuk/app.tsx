@@ -581,6 +581,7 @@ function ShowSubScreen({
                 </button>
               </div>
             )}
+            {number?.titleEn && <p lang="en" className="text-sm text-muted-foreground">{number.titleEn}</p>}
           </div>
         )}
         {review && !isThread && <ReviewCard review={review} show={show} store={store} plain />}
@@ -588,6 +589,7 @@ function ShowSubScreen({
           <div className="flex flex-col gap-1 px-1">
             <p className="text-muted-foreground">{show.title}</p>
             <h1 className="text-xl font-semibold">{numberName(number)}</h1>
+            {number.titleEn && <p lang="en" className="text-sm text-muted-foreground">{number.titleEn}</p>}
             <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
           </div>
         )}
@@ -1840,6 +1842,7 @@ function NumberReviews({
               </button>
             )}
           </div>
+          {number.titleEn && <p lang="en" className="-mt-0.5 text-xs text-muted-foreground">{number.titleEn}</p>}
           <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
           {number.characters && showCast && (
             <p className="text-sm leading-relaxed">
@@ -2812,7 +2815,10 @@ function WriteScreen({
                       id={`write-${number.id}`}
                       className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3"
                     >
-                      <span className="min-w-0 truncate text-sm font-medium text-muted-foreground">{numberName(number)}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-sm font-medium text-muted-foreground">{numberName(number)}</span>
+                        {number.titleEn && <span lang="en" className="truncate text-xs text-muted-foreground">{number.titleEn}</span>}
+                      </span>
                       {/* 오른쪽 끝에 + 버튼, 그 왼쪽에 '기억이 잘 안 난다면?' */}
                       <div className="flex shrink-0 items-center gap-3">
                         {reviewCount > 0 && (
@@ -3554,6 +3560,7 @@ function BookmarkCollectionScreen({ show, store }: { show: Show; store: StoreSta
               className="sticky top-0 z-10 bg-background/95 px-1 py-2 text-base font-semibold backdrop-blur"
             >
               {numberName(number)}
+              {number.titleEn && <span lang="en" className="block text-xs font-normal text-muted-foreground">{number.titleEn}</span>}
             </h2>
             {reviews.map((review) => (
               <ReviewCard key={review.id} review={review} show={show} store={store} />

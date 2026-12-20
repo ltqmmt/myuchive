@@ -1,4 +1,5 @@
 import { extraReviewRows } from "@/lib/review-data"
+import { doublepdTestReviews } from "@/lib/x-test-reviews"
 
 export type MusicalNumber = {
   id: string
@@ -29,6 +30,8 @@ export type AudienceReview = {
   body: string
   /** 후기 출처. "x"면 X(트위터)에서 가져온 글, "sample"이면 화면 확인용으로 만든 예시 글. 둘 다 작게 표시한다. */
   source?: "x" | "sample"
+  /** 원문 링크. 있으면 출처 표시를 누를 수 있다. */
+  sourceUrl?: string
   tone?: Tone
   /** 어느 시즌의 후기인지. 없으면 가장 최근 시즌 */
   seasonId?: string
@@ -37,7 +40,7 @@ export type AudienceReview = {
   bookmarks: number
 }
 
-type ReviewSeed = Omit<AudienceReview, "likes" | "bookmarks">
+type ReviewSeed = Omit<AudienceReview, "likes" | "bookmarks"> & { likes?: number; bookmarks?: number }
 
 type ShowSeed = Omit<Show, "reviews"> & { reviews: ReviewSeed[] }
 
@@ -942,7 +945,7 @@ const taleOfTwoCities: ShowSeed = {
       scene: "다네이 대신 단두대에 오른 칼튼이 마지막을 맞는다.",
     },
   ],
-  reviews: [],
+  reviews: doublepdTestReviews,
 }
 
 function hash(text: string) {
@@ -960,15 +963,15 @@ function build(seed: ShowSeed): Show {
     watchedOn,
     body,
   }))
-  const reviews = [...seed.reviews, ...extra].map((r) => {
+  const reviews = [...seed.reviews, ...(extra as ReviewSeed[])].map((r) => {
     const h = hash(r.id)
-    const likes = 4 + (h % 236)
+    const likes = r.likes ?? 4 + (h % 236)
     // 정보/호/불호도 예시 값. 대략 다섯 개 중 하나는 불호, 하나는 정보로 둔다.
     const t = (h >>> 16) % 5
     const tone: Tone = r.tone ?? (t === 0 ? "dislike" : t === 1 ? "info" : "like")
     // 시즌 전환 확인용 예시: 엘리자벳 후기 일부를 이전 시즌 후기로 나눈다.
     const seasonId = r.seasonId ?? (seed.id === "elisabeth" && (h >>> 4) % 3 === 0 ? "el-2024" : undefined)
-    return { ...r, tone, seasonId, likes, bookmarks: 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
+    return { ...r, tone, seasonId, likes, bookmarks: r.bookmarks ?? 1 + Math.floor(((h >>> 8) % 100) / 100 * likes * 0.45) }
   })
   return { ...seed, reviews }
 }

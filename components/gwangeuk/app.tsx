@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Bookmark, Headphones, Sparkles, UserPlus, UserCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Star, Trash2, X } from "lucide-react"
+import { ArrowRight, BadgeCheck, Bookmark, Headphones, Sparkles, UserPlus, UserCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUser, Compass, Heart, LogOut, NotebookPen, PenLine, Plus, Star, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 
@@ -615,6 +615,7 @@ function ShowSubScreen({
                   className="truncate text-left text-lg font-bold"
                 >
                   {review.author}
+                  <XAuthorCheck author={review.author} className="size-4" />
                 </button>
                 <span className="text-sm text-muted-foreground">
                   {show.title} · {review.watchedOn} 관람 · 넘버 {thread.length}개
@@ -622,13 +623,12 @@ function ShowSubScreen({
               </div>
             </div>
             <ol className="flex flex-col divide-y divide-border border-t border-border">
-              {rows.map((n) => {
-                const r = thread.find((t) => t.numberId === n.id)
-                if (!r) return null
+              {/* 한 넘버에 글이 여러 개일 수 있다. */}
+              {rows.flatMap((n) => thread.filter((t) => t.numberId === n.id).map((r) => ({ n, r }))).map(({ n, r }) => {
                 const current = r.id === focusId
                 return (
                   <li
-                    key={n.id}
+                    key={r.id}
                     id={`thread-${r.id}`}
                     className={`-mx-3 px-4 transition-colors ${current ? "rounded-2xl bg-muted/70" : ""}`}
                   >
@@ -714,7 +714,7 @@ function ProfileScreen({ author, store }: { author: string; store: StoreState })
             {author.slice(0, 1)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h1 className="truncate text-xl font-bold">{author}</h1>
+            <h1 className="truncate text-xl font-bold">{author}<XAuthorCheck author={author} className="size-4" /></h1>
             <p className="text-sm text-muted-foreground">
               후기 {reviews.length}개 · 공연 {watched.length}편
             </p>
@@ -784,7 +784,7 @@ function ReviewerRow({ author, pct, store }: { author: string; pct: number; stor
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-bold">
-            {author} <span className="font-semibold text-primary">{pct}%</span>
+            {author}<XAuthorCheck author={author} /> <span className="font-semibold text-primary">{pct}%</span>
           </span>
           <span className="truncate text-sm text-muted-foreground">
             {dims.map((d) => d.label).join(" · ")} · 후기 {reviewer?.reviewCount ?? 0}개
@@ -1060,6 +1060,7 @@ function HotReviewSlide({
           className="relative z-10 truncate text-sm text-muted-foreground active:opacity-70"
         >
           {review.author}
+          <XAuthorCheck author={review.author} />
         </button>
         <button
           type="button"
@@ -1109,6 +1110,16 @@ function sortReviews(list: AudienceReview[], key: SortKey, store: StoreState) {
     const field = key === "bookmarks" ? "bookmarks" : "likes"
     return reviewCounts(b, store)[field] - reviewCounts(a, store)[field]
   })
+}
+
+/** X에서 글을 가져온 작성자의 이름 옆 작은 체크. 본인 인증 배지로 읽히지 않게 회색으로 둔다. */
+function XAuthorCheck({ author, className = "size-3.5" }: { author: string; className?: string }) {
+  if (!shows.some((s) => s.reviews.some((r) => r.author === author && r.source === "x"))) return null
+  return (
+    <span role="img" aria-label="X에서 가져온 후기" title="X에서 가져온 후기" className="ml-1 inline-flex shrink-0 align-[-0.125em] text-muted-foreground">
+      <BadgeCheck className={className} strokeWidth={2} aria-hidden />
+    </span>
+  )
 }
 
 function ReviewCard({
@@ -1174,6 +1185,7 @@ function ReviewCard({
               className="min-w-0 truncate text-left text-sm text-muted-foreground"
             >
               {review.author}
+              <XAuthorCheck author={review.author} />
             </button>
           )}
           {number && <span className="min-w-0 truncate text-xs text-muted-foreground">· {numberName(number)}</span>}
@@ -1223,7 +1235,14 @@ function ReviewCard({
             {bookmarks.toLocaleString("ko-KR")}
           </button>
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            {review.source === "x" && <span className="text-xs text-muted-foreground">from X</span>}
+            {review.source === "x" &&
+              (review.sourceUrl ? (
+                <a href={review.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground underline underline-offset-2">
+                  from X · 원문
+                </a>
+              ) : (
+                <span className="text-xs text-muted-foreground">from X</span>
+              ))}
             {review.source === "sample" && <span className="text-xs text-muted-foreground">예시</span>}
             <ToneTag tone={review.tone} />
           </span>

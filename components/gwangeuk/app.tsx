@@ -1862,13 +1862,11 @@ function NumberReviews({
             )}
           </div>
           {number.titleEn && <p lang="en" className="-mt-0.5 text-xs text-muted-foreground">{number.titleEn}</p>}
-          <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
+          {/* 버튼 바로 아래에서 열리도록 장면 설명보다 먼저 둔다. 버튼과 같은 배경색으로 이어져 보이게 한다. */}
           {number.characters && showCast && (
-            <p className="text-sm leading-relaxed">
-              <span className="font-medium text-muted-foreground">등장인물 </span>
-              {number.characters}
-            </p>
+            <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed">{number.characters}</p>
           )}
+          <p className="text-sm leading-relaxed text-muted-foreground">{number.scene}</p>
         </div>
       </div>
       <div className="flex flex-col">
